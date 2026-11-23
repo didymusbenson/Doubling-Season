@@ -5408,7 +5408,7 @@
     "pt": "",
     "colors": "",
     "type": "Token",
-    "popularity": 372,
+    "popularity": 373,
     "artwork": [
       {
         "set": "2XM",
@@ -5754,6 +5754,7 @@
       "Hofri Ghostforge",
       "Homunculus Horde",
       "Hour of Eternity",
+      "Huatli, Inventor's Inspiration",
       "Human—Time Lord Meta-Crisis",
       "Hunted by The Family",
       "I Am Never Alone",
@@ -8744,7 +8745,7 @@
     "pt": "3/1",
     "colors": "R",
     "type": "Creature — Elemental",
-    "popularity": 1,
+    "popularity": 2,
     "artwork": [
       {
         "set": "C20",
@@ -8763,6 +8764,7 @@
       }
     ],
     "reverse_related": [
+      "Chandra, Pride of Avishkar",
       "Research // Development"
     ]
   },
@@ -9075,7 +9077,7 @@
     "pt": "2/2",
     "colors": "G",
     "type": "Creature — Elemental",
-    "popularity": 1,
+    "popularity": 2,
     "artwork": [
       {
         "set": "ORI",
@@ -9089,6 +9091,7 @@
       }
     ],
     "reverse_related": [
+      "Nissa, Pride of Zendikar",
       "Zendikar's Roil"
     ]
   },
@@ -10568,7 +10571,7 @@
     "pt": "",
     "colors": "",
     "type": "Artifact — Food",
-    "popularity": 161,
+    "popularity": 162,
     "artwork": [
       {
         "set": "BIG",
@@ -10999,6 +11002,7 @@
       "Restless Cottage",
       "Return from the Wilds",
       "Revive the Shire",
+      "Rocco, Snack Supplier",
       "Rocco, Street Chef",
       "Rosie Cotton of South Lane",
       "Sam, Loyal Attendant",
@@ -18587,7 +18591,7 @@
     "pt": "1/1",
     "colors": "R",
     "type": "Creature — Officer",
-    "popularity": 18,
+    "popularity": 19,
     "artwork": [
       {
         "set": "TRK",
@@ -18656,6 +18660,7 @@
       "Officer",
       "Photosynthetic Physician",
       "Shuttlecraft Galileo",
+      "Subspace Anomaly",
       "U.S.S. Cerritos, Following Up",
       "U.S.S. Enterprise-A, Free Spirit",
       "Worf, Son of Mogh"
@@ -22775,7 +22780,7 @@
     "pt": "",
     "colors": "",
     "type": "Enchantment — Shard",
-    "popularity": 2,
+    "popularity": 3,
     "artwork": [
       {
         "set": "DSK",
@@ -22790,7 +22795,8 @@
     ],
     "reverse_related": [
       "Niko Aris",
-      "Niko, Light of Hope"
+      "Niko, Light of Hope",
+      "Niko, Spark of Victory"
     ]
   },
   {
@@ -24339,6 +24345,30 @@
     ],
     "reverse_related": [
       "Space Marine Devastator"
+    ]
+  },
+  {
+    "name": "Spacecraft Illusion",
+    "abilities": "Flying",
+    "pt": "4/3",
+    "colors": "",
+    "type": "Artifact Creature — Spacecraft Illusion",
+    "popularity": 2,
+    "artwork": [
+      {
+        "set": "TRC",
+        "url": "https://cards.scryfall.io/large/front/9/d/9d300512-cc4d-4cf0-bd49-6536352a856c.jpg",
+        "artist": "Enora Mercier"
+      },
+      {
+        "set": "TRC",
+        "url": "https://cards.scryfall.io/large/front/4/9/4990678f-162e-407d-8ab2-5ecf38de280a.jpg",
+        "artist": "Enora Mercier"
+      }
+    ],
+    "reverse_related": [
+      "Spacecraft Illusion",
+      "U.S.S. Stargazer, Here and There"
     ]
   },
   {
@@ -27730,6 +27760,11 @@
         "artist": "Sylvain Sarrailh"
       },
       {
+        "set": "SLD",
+        "url": "https://cards.scryfall.io/large/front/c/8/c860c832-ab9d-4618-9d7b-6e9e2807c885.jpg",
+        "artist": "Raymond Swanland"
+      },
+      {
         "set": "SNC",
         "url": "https://cards.scryfall.io/large/front/1/b/1be23c27-d8b6-4f59-8ab8-9ce80e9e29dd.jpg",
         "artist": "Nadia Hurianova"
@@ -30571,6 +30606,11 @@
         "set": "NCC",
         "url": "https://cards.scryfall.io/large/front/2/c/2ca9dbff-d7c7-4769-adab-e09163a29f9e.jpg",
         "artist": "Slawomir Maniak"
+      },
+      {
+        "set": "SLD",
+        "url": "https://cards.scryfall.io/large/front/6/4/6476a5e8-938d-4ca8-bb45-725ab1bd4a38.jpg",
+        "artist": "Simon Dominic"
       }
     ],
     "reverse_related": [
