@@ -342,21 +342,23 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
                               ),
                               onOpen: () =>
                                   widget.onOpen(WorkspacePage.utilities, u.id),
-                              onChange: (delta) => perform(
+                              onChange: (delta, id) => perform(
                                 () => widget.board.adjustUtility(
                                   p.id,
                                   u.id,
                                   delta,
+                                  commandId: id,
                                 ),
                               ),
                               onToggle: () => perform(
                                 () => widget.board.toggleUtility(p.id, u.id),
                               ),
-                              onMana: (mana, delta) => perform(
+                              onMana: (mana, delta, id) => perform(
                                 () => widget.controller.adjustMana(
                                   p.id,
                                   mana,
                                   delta,
+                                  commandId: id,
                                 ),
                               ),
                             ),

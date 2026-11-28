@@ -150,7 +150,13 @@ extension _ManaPoolPanel on _TableWorkspaceState {
       'G': (Color(0xFF9BD3AE), Color(0xFF6AA07A), ManaIcons.green),
       'C': (Color(0xFFCBC2BF), Color(0xFFDED8D5), ManaIcons.colorless),
     }[color]!;
-    final value = player.mana[color] ?? 0;
+    final field = 'mana:${player.id}:$color';
+    final value = _projected(field, player.mana[color] ?? 0);
+    Future<void> adjust(int delta) => _previewStep(
+      field,
+      (n) => max(0, n + delta),
+      (id) => c.adjustMana(player.id, color, delta, commandId: id),
+    );
     final epoch = Object.hash(
       _sessionId,
       _sessionGeneration,
@@ -192,16 +198,10 @@ extension _ManaPoolPanel on _TableWorkspaceState {
             value: '$value',
             decreaseLabel: 'Decrease $name mana',
             increaseLabel: 'Increase $name mana',
-            onDecrease: _working || (_directPending == 0 && value == 0)
-                ? null
-                : () => _runDirect(() => c.adjustMana(player.id, color, -1)),
-            onIncrease: _working
-                ? null
-                : () => _runDirect(() => c.adjustMana(player.id, color, 1)),
-            onDecreaseHoldStep: (amount) =>
-                _runDirect(() => c.adjustMana(player.id, color, -amount)),
-            onIncreaseHoldStep: (amount) =>
-                _runDirect(() => c.adjustMana(player.id, color, amount)),
+            onDecrease: _working || value == 0 ? null : () => adjust(-1),
+            onIncrease: _working ? null : () => adjust(1),
+            onDecreaseHoldStep: (amount) => adjust(-amount),
+            onIncreaseHoldStep: (amount) => adjust(amount),
             holdStep: 10,
             interactionEpoch: epoch,
             foregroundColor: Colors.black87,
@@ -249,25 +249,12 @@ extension _ManaPoolPanel on _TableWorkspaceState {
                     value: '10',
                     decreaseLabel: 'Decrease $name mana by ten',
                     increaseLabel: 'Increase $name mana by ten',
-                    onDecrease:
-                        _working ||
-                            (_directPending == 0 &&
-                                (player.mana[color] ?? 0) == 0)
+                    onDecrease: _working || value == 0
                         ? null
-                        : () => _runDirect(
-                            () => c.adjustMana(player.id, color, -10),
-                          ),
-                    onIncrease: _working
-                        ? null
-                        : () => _runDirect(
-                            () => c.adjustMana(player.id, color, 10),
-                          ),
-                    onDecreaseHoldStep: (amount) => _runDirect(
-                      () => c.adjustMana(player.id, color, -amount),
-                    ),
-                    onIncreaseHoldStep: (amount) => _runDirect(
-                      () => c.adjustMana(player.id, color, amount),
-                    ),
+                        : () => adjust(-10),
+                    onIncrease: _working ? null : () => adjust(10),
+                    onDecreaseHoldStep: (amount) => adjust(-amount),
+                    onIncreaseHoldStep: (amount) => adjust(amount),
                     holdStep: 10,
                     interactionEpoch: Object.hash(
                       _sessionId,

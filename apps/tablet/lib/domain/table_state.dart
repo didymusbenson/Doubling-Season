@@ -628,10 +628,35 @@ class UtilityState {
     return null;
   }
 
+  int previewDelta(int n, int delta) => kind == 'speed'
+      ? (n + delta).clamp(speedStart, speedMax)
+      : kind == 'life_total'
+      ? n + delta
+      : (n + delta < 0 ? 0 : n + delta);
+
+  // Refresh only stock copy. Imported user-authored notes remain verbatim.
+  static String actionInstructions(String kind, String original) => switch ((
+    kind,
+    original,
+  )) {
+    ('krenko_mob_boss', 'Nontoken goblins you control') =>
+      'Set the number of nontoken Goblins you control.',
+    ('krenko_tin_street', "Krenko's power") => 'Set Krenko’s power.',
+    ('hare_apparent', 'Hare Apparents you control') =>
+      'Set the number of Hare Apparents you control, including this one.',
+    (
+      'the_unbeatable_squirrel_girl',
+      'Nontoken Squirrels you control (including Squirrel Girl)',
+    ) =>
+      'Set the number of nontoken Squirrels you control, including Squirrel Girl.',
+    ('cathars_crusade', 'Creature ETB triggers') =>
+      'Set the number of creature enters triggers to resolve.',
+    _ => original,
+  };
   String get displayedDescription =>
       legacySingleStepHold && configuration['type'] == 'toggle' && !isActive
       ? configuration['offDescription'] as String? ?? ''
-      : description;
+      : actionInstructions(kind, description);
   UtilityState copy() => UtilityState.fromJson(cloneJson(toJson()));
 }
 

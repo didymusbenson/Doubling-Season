@@ -41,11 +41,9 @@ class RingInline extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12),
         ),
-      Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          FilledButton.tonal(
+      LayoutBuilder(
+        builder: (context, bounds) {
+          final button = FilledButton.tonal(
             key: ValueKey('ring-tempt-${utility.id}'),
             style: trailing == null
                 ? null
@@ -54,9 +52,28 @@ class RingInline extends StatelessWidget {
                   ),
             onPressed: onTempt,
             child: const Text('Tempt'),
-          ),
-          ?trailing,
-        ],
+          );
+          if (trailing == null) return button;
+          if (bounds.maxWidth <
+                  96 + MediaQuery.textScalerOf(context).scale(100) ||
+              trailing is SizedBox &&
+                  (trailing as SizedBox).width == double.infinity) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                button,
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: trailing,
+                ),
+              ],
+            );
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [button, trailing!],
+          );
+        },
       ),
     ],
   );

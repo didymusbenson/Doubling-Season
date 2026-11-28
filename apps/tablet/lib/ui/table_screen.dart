@@ -19,6 +19,7 @@ import 'token_modifier_button.dart';
 import 'player_tools_fab.dart';
 import 'half_stepper.dart';
 import 'life_tap_feedback.dart';
+import 'control_previews.dart';
 import 'board_reorder_feedback.dart';
 import 'monarch_crown.dart';
 import 'table_mana_icons.dart';
@@ -1817,12 +1818,20 @@ class _PlayerSpaceState extends State<_PlayerSpace>
             onTempt: () =>
                 perform(() => RingService(widget.controller).tempt(p.id, u.id)),
             onOpen: () => widget.onOpen(WorkspacePage.utilities, u.id),
-            onChange: (delta) =>
-                perform(() => widget.board.adjustUtility(p.id, u.id, delta)),
+            onChange: (delta, id) => perform(
+              () =>
+                  widget.board.adjustUtility(p.id, u.id, delta, commandId: id),
+            ),
             onToggle: () =>
                 perform(() => widget.board.toggleUtility(p.id, u.id)),
-            onMana: (mana, delta) =>
-                perform(() => widget.controller.adjustMana(p.id, mana, delta)),
+            onMana: (mana, delta, id) => perform(
+              () => widget.controller.adjustMana(
+                p.id,
+                mana,
+                delta,
+                commandId: id,
+              ),
+            ),
           );
           return ReorderableDelayedDragStartListener(
             key: ValueKey(u.id),
@@ -2945,7 +2954,7 @@ class _EmptyLane extends StatelessWidget {
   );
 }
 
-class _UtilityRow extends StatelessWidget {
+class _UtilityRow extends StatefulWidget {
   final bool phone;
   final bool compactSpacing;
   final int interactionEpoch;
@@ -2954,8 +2963,8 @@ class _UtilityRow extends StatelessWidget {
   final BoardService board;
   final VoidCallback onOpen, onToggle, onTempt;
   final Future<void> Function() onRemove;
-  final Future<void> Function(int) onChange;
-  final Future<void> Function(String, int) onMana;
+  final Future<void> Function(int, String) onChange;
+  final Future<void> Function(String, int, String) onMana;
   const _UtilityRow({
     this.phone = false,
     this.compactSpacing = false,
@@ -2971,7 +2980,67 @@ class _UtilityRow extends StatelessWidget {
     required this.onMana,
   });
   @override
+  State<_UtilityRow> createState() => _UtilityRowState();
+}
+
+class _UtilityRowState extends State<_UtilityRow> {
+  final _previews = ControlPreviews();
+
+  @override
+  void dispose() {
+    _previews.dispose();
+    super.dispose();
+  }
+
+  Future<void> _apply(
+    String field,
+    int Function(int) transform,
+    Future<void> Function(String) persist,
+  ) async {
+    final id = newEntityId();
+    setState(
+      () => _previews.begin(
+        widget.board.controller.session,
+        id,
+        field,
+        transform,
+      ),
+    );
+    try {
+      await persist(id);
+    } finally {
+      if (mounted) setState(() => _previews.finish(id));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final utility = widget.utility;
+    final board = widget.board;
+    final player = widget.player;
+    final compactSpacing = widget.compactSpacing;
+    final phone = widget.phone;
+    final interactionEpoch = widget.interactionEpoch;
+    final onRemove = widget.onRemove,
+        onTempt = widget.onTempt,
+        onOpen = widget.onOpen,
+        onToggle = widget.onToggle;
+    final field = 'utility:${player.id}:${utility.id}';
+    Future<void> onChange(int delta) => _apply(
+      field,
+      (n) => utility.previewDelta(n, delta),
+      (id) => widget.onChange(delta, id),
+    );
+    Future<void> onMana(String type, int delta) => _apply(
+      'mana:${player.id}:$type',
+      (n) => math.max(0, n + delta),
+      (id) => widget.onMana(type, delta, id),
+    );
+    int manaValue(String type) => _previews.value(
+      board.controller.session,
+      'mana:${player.id}:$type',
+      player.mana[type] ?? 0,
+    );
     final mana = utility.kind == 'mana_pool' || utility.kind == 'mana';
     final hideCompactTitle =
         utility.kind == UtilityState.prowessKind ||
@@ -2997,15 +3066,20 @@ class _UtilityRow extends StatelessWidget {
         : Colors.white;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final value = board.utilityValue(player.id, utility.id);
+        final value = _previews.value(
+          board.controller.session,
+          field,
+          board.utilityValue(player.id, utility.id),
+        );
         final speed = utility.kind == UtilityState.speedKind;
-        // Reserve the full-width treatment for either Speed label so the
-        // control does not move between the 3 and Max Speed! states.
-        final largeValue = speed || '$value'.length > 4;
+        // Keep Speed at a stable right-aligned width, including Max Speed!.
+        final largeValue = '$value'.length > 4;
         final narrowStorm =
             (utility.kind == 'storm_count' && constraints.maxWidth < 180) ||
             largeValue;
-        final narrowValue = constraints.maxWidth < 210;
+        final narrowValue =
+            constraints.maxWidth < (hideCompactTitle ? 175 : 210);
+        final stepperWidth = speed ? 126.0 : 90.0;
         final narrowToggle = toggle && constraints.maxWidth < 260;
         final toggleControl = Switch(
           value: board.utilityActive(player.id, utility.id),
@@ -3138,7 +3212,10 @@ class _UtilityRow extends StatelessWidget {
                                 !narrowValue)
                               Padding(
                                 padding: const EdgeInsets.only(left: 6),
-                                child: SizedBox(width: 90, child: valueStepper),
+                                child: SizedBox(
+                                  width: stepperWidth,
+                                  child: valueStepper,
+                                ),
                               ),
                           ],
                         ),
@@ -3155,9 +3232,11 @@ class _UtilityRow extends StatelessWidget {
                             !hasInlineAction &&
                             (narrowStorm || narrowValue))
                           Align(
-                            alignment: Alignment.centerLeft,
+                            alignment: AlignmentDirectional.centerEnd,
                             child: SizedBox(
-                              width: narrowStorm ? double.infinity : 90,
+                              width: largeValue
+                                  ? double.infinity
+                                  : stepperWidth,
                               child: valueStepper,
                             ),
                           ),
@@ -3188,7 +3267,7 @@ class _UtilityRow extends StatelessWidget {
                                         clipBehavior: Clip.antiAlias,
                                         child: HalfStepper(
                                           label: '${_manaName(type)} mana',
-                                          value: '${player.mana[type] ?? 0}',
+                                          value: '${manaValue(type)}',
                                           height: 44,
                                           iconSize: 15,
                                           iconPadding: 5,
@@ -3202,7 +3281,7 @@ class _UtilityRow extends StatelessWidget {
                                           decreaseLabel:
                                               'Spend one ${_manaName(type)} mana',
                                           increaseLabel:
-                                              '${_manaName(type)} mana ${player.mana[type] ?? 0}, add one',
+                                              '${_manaName(type)} mana ${manaValue(type)}, add one',
                                           decreaseHint:
                                               'Spend ${_manaName(type)} mana; hold to spend ten',
                                           increaseHint:
@@ -3226,7 +3305,7 @@ class _UtilityRow extends StatelessWidget {
                                               ),
                                               const SizedBox(width: 4),
                                               Text(
-                                                '${player.mana[type] ?? 0}',
+                                                '${manaValue(type)}',
                                                 style: const TextStyle(
                                                   fontSize: 21,
                                                   height: 1,
@@ -3243,7 +3322,8 @@ class _UtilityRow extends StatelessWidget {
                               );
                             },
                           ),
-                        if (utility.displayedDescription.isNotEmpty &&
+                        if (!hideCompactTitle &&
+                            utility.displayedDescription.isNotEmpty &&
                             utility.kind != 'the_ring')
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),

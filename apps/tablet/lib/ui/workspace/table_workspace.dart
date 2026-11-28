@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:doubling_season/models/token_definition.dart';
 import 'package:doubling_season/models/widget_definition.dart';
 import '../artwork_credit.dart';
+import '../control_previews.dart';
 import 'package:doubling_season/database/counter_database.dart';
 import 'package:doubling_season/widgets/mana/mana_text.dart';
 import 'package:doubling_season/widgets/mana/mana_icons.dart';
@@ -215,9 +216,21 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   late WorkspacePage _page;
   Future<void> _directQueue = Future.value();
   int _directPending = 0;
-  // A zero counter permits reversal only while its own writes are queued.
-  // Commander or other-counter saves must not flash unrelated minus controls.
-  final _pendingPlayerCounters = <(String, String), int>{};
+  // Presentation-only previews. Never mutate the durable controller snapshot:
+  // exact receipts prevent double counting between publication and completion.
+  final _previews = ControlPreviews();
+  int _projected(String field, int durable) =>
+      _previews.value(c.session, field, durable);
+
+  Future<void> _previewStep(
+    String field,
+    int Function(int) transform,
+    Future<dynamic> Function(String id) write,
+  ) {
+    final id = newEntityId();
+    return _runDirect(() => write(id), preview: (id, field, transform));
+  }
+
   // Failure survives later successful writes and close-in-progress rebuilds.
   String? _directFailure;
   int _directFailureEpoch = 0;
@@ -660,21 +673,18 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   /// Direct numeric commands never disable/reflow the active control per save.
   Future<void> _runDirect(
     Future<dynamic> Function() action, {
-    (String, String)? pendingCounter,
+    (String, String, int Function(int))? preview,
+    VoidCallback? onPreviewBegin,
+    VoidCallback? onPreviewFinish,
   }) {
     if (_working || _closing || _navigating || !_validScope) {
       return Future.value();
     }
-    // Keep the display committed, but permit a queued reversal at a displayed
-    // boundary (for example + then - while zero is still being saved).
     setState(() {
       _directPending++;
-      if (pendingCounter != null) {
-        _pendingPlayerCounters.update(
-          pendingCounter,
-          (count) => count + 1,
-          ifAbsent: () => 1,
-        );
+      onPreviewBegin?.call();
+      if (preview != null) {
+        _previews.begin(c.session, preview.$1, preview.$2, preview.$3);
       }
     });
     final operation = _directQueue.then((_) async {
@@ -698,13 +708,9 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
         if (mounted) {
           setState(() {
             _directPending--;
-            if (pendingCounter != null) {
-              final remaining = _pendingPlayerCounters[pendingCounter]! - 1;
-              if (remaining == 0) {
-                _pendingPlayerCounters.remove(pendingCounter);
-              } else {
-                _pendingPlayerCounters[pendingCounter] = remaining;
-              }
+            onPreviewFinish?.call();
+            if (preview != null) {
+              _previews.finish(preview.$1);
             }
           });
         }
@@ -718,12 +724,17 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     PlayerState player,
     CommanderSource source,
     int delta,
-  ) => _runDirect(() => c.adjustCommanderDamage(player.id, source.id, delta));
+  ) => _previewStep(
+    'damage:${player.id}:${source.id}',
+    (n) => max(0, n + delta),
+    (id) => c.adjustCommanderDamage(player.id, source.id, delta, commandId: id),
+  );
 
   Future<void> _stepPlayerCounter(String playerId, String key, int delta) =>
-      _runDirect(
-        () => c.adjustPlayerCounter(playerId, key, delta),
-        pendingCounter: (playerId, key),
+      _previewStep(
+        'counter:$playerId:$key',
+        (n) => max(0, n + delta),
+        (id) => c.adjustPlayerCounter(playerId, key, delta, commandId: id),
       );
 
   int _integer(String field, {int min = -1000000000, int max = 1000000000}) {
@@ -1338,6 +1349,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     }
     _playerScroll.dispose();
     _counterScroll.dispose();
+    _previews.dispose();
     super.dispose();
   }
 

@@ -129,6 +129,7 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
             final value = widget.valueControl;
             final inlineValue =
                 value != null &&
+                (value is! SizedBox || value.width != double.infinity) &&
                 constraints.maxWidth >=
                     96 + MediaQuery.textScalerOf(context).scale(100);
             final primary = FilledButton.tonal(
@@ -151,15 +152,27 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (inlineValue)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth - 96,
-                    ),
-                    child: primary,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: primary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      value,
+                    ],
                   )
-                else
+                else if (value != null) ...[
                   primary,
-                ?value,
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: value,
+                  ),
+                ] else
+                  primary,
                 if (kind == 'cathars_crusade')
                   OutlinedButton(
                     key: ValueKey('utility-quick-${widget.utility.id}'),

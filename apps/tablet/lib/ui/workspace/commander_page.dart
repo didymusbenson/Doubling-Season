@@ -53,6 +53,11 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
       c.session.players,
       widget.quarterTurns,
     );
+    final life = sources.fold<int>(recipient.life, (life, source) {
+      final saved = recipient.commanderDamage[source.id] ?? 0;
+      return life -
+          (_projected('damage:${recipient.id}:${source.id}', saved) - saved);
+    });
     return Padding(
       padding: const EdgeInsets.all(6),
       child: Column(
@@ -63,7 +68,7 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
               children: [
                 Expanded(
                   child: Text(
-                    '$_seatName · ${recipient.life} life',
+                    '$_seatName · $life life',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -71,6 +76,12 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('commander-customize-player'),
+                  onPressed: disabled ? null : () => _go(WorkspacePage.player),
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: const Text('Customize'),
                 ),
                 if (_navigation.isNotEmpty)
                   SizedBox(
@@ -264,7 +275,10 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
   }) {
     final identity = c.profile(owner.seatId);
     final label = _commanderSourceLabel(source);
-    final damage = recipient.commanderDamage[source.id] ?? 0;
+    final damage = _projected(
+      'damage:${recipient.id}:${source.id}',
+      recipient.commanderDamage[source.id] ?? 0,
+    );
     return Semantics(
       key: ValueKey('commander-tracker-${source.id}'),
       identifier: 'commander-tracker-${source.id}',

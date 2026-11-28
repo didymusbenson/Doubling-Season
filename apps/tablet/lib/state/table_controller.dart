@@ -454,21 +454,26 @@ class TableController extends ChangeNotifier {
     playerId: playerId,
     mutate: (game) => game.player(playerId).life = value,
   );
-  Future<bool> adjustPlayerCounter(String playerId, String key, int delta) =>
-      commit(
-        '$key ${delta >= 0 ? '+' : ''}$delta',
-        playerId: playerId,
-        groupKey: 'player-counter:$playerId:$key:${delta.sign}',
-        delta: delta,
-        effectiveDelta: (before, after) =>
-            (after.player(playerId).counters[key] ?? 0) -
-            (before.player(playerId).counters[key] ?? 0),
-        describeDelta: (actual) => '$key ${actual >= 0 ? '+' : ''}$actual',
-        mutate: (game) {
-          final counters = game.player(playerId).counters;
-          counters[key] = math.max(0, (counters[key] ?? 0) + delta);
-        },
-      );
+  Future<bool> adjustPlayerCounter(
+    String playerId,
+    String key,
+    int delta, {
+    String? commandId,
+  }) => commit(
+    '$key ${delta >= 0 ? '+' : ''}$delta',
+    playerId: playerId,
+    commandId: commandId,
+    groupKey: 'player-counter:$playerId:$key:${delta.sign}',
+    delta: delta,
+    effectiveDelta: (before, after) =>
+        (after.player(playerId).counters[key] ?? 0) -
+        (before.player(playerId).counters[key] ?? 0),
+    describeDelta: (actual) => '$key ${actual >= 0 ? '+' : ''}$actual',
+    mutate: (game) {
+      final counters = game.player(playerId).counters;
+      counters[key] = math.max(0, (counters[key] ?? 0) + delta);
+    },
+  );
   Future<bool> setPlayerCounter(String playerId, String key, int value) =>
       commit(
         'Set $key to $value',
@@ -619,11 +624,13 @@ class TableController extends ChangeNotifier {
     String ownerId,
     String sourceId, {
     required bool increase,
+    String? commandId,
     String? expectedSessionId,
     int? expectedGeneration,
   }) => commit(
     'Commander tax ${increase ? '+2' : '-2'}',
     playerId: ownerId,
+    commandId: commandId,
     expectedSessionId: expectedSessionId,
     expectedGeneration: expectedGeneration,
     mutate: (game) {
@@ -647,11 +654,13 @@ class TableController extends ChangeNotifier {
     String sourceId,
     int delta, {
     bool adjustLife = true,
+    String? commandId,
   }) => commit(
     adjustLife
         ? '${_commanderName(sourceId)} damage ${delta >= 0 ? '+' : ''}$delta'
         : 'Correct ${_commanderName(sourceId)} damage ${delta >= 0 ? '+' : ''}$delta',
     playerId: recipientId,
+    commandId: commandId,
     groupKey: 'commander:$recipientId:$sourceId:$adjustLife:${delta.sign}',
     delta: delta,
     effectiveDelta: (before, after) =>
@@ -728,10 +737,16 @@ class TableController extends ChangeNotifier {
     return '$owner: ${source.name}$ordinal';
   }
 
-  Future<bool> adjustMana(String playerId, String color, int delta) => commit(
+  Future<bool> adjustMana(
+    String playerId,
+    String color,
+    int delta, {
+    String? commandId,
+  }) => commit(
     '$color mana ${delta >= 0 ? '+' : ''}$delta',
     playerId: playerId,
     groupKey: 'mana:$playerId:$color:${delta.sign}',
+    commandId: commandId,
     delta: delta,
     effectiveDelta: (before, after) =>
         after.player(playerId).mana[color]! -

@@ -106,8 +106,22 @@ extension _GamePages on _TableWorkspaceState {
       max(72.0, MediaQuery.textScalerOf(context).scale(72));
 
   Widget _playerStatusBadges(PlayerState player) {
-    final monarch = c.session.monarchPlayerId == player.id;
-    final initiative = _board.hasInitiative(player.id);
+    bool monarch() => c.session.monarchPlayerId == player.id;
+    bool initiative() => _board.hasInitiative(player.id);
+    bool blessing() => c.player(player.id).citysBlessing;
+    String field(String key) => 'status:${player.id}:$key';
+    bool selected(String key, bool saved) =>
+        _projected(field(key), saved ? 1 : 0) == 1;
+    Future<void> change(
+      String key,
+      bool Function() saved,
+      Future<dynamic> Function(bool) set, {
+      bool clear = false,
+    }) {
+      final next = !clear && !selected(key, saved());
+      return _previewStep(field(key), (_) => next ? 1 : 0, (_) => set(next));
+    }
+
     Widget status(
       String label,
       Widget icon,
@@ -126,8 +140,8 @@ extension _GamePages on _TableWorkspaceState {
           enabled: true,
           toggled: open == null ? active : null,
           excludeSemantics: true,
-          onTap: open ?? (action == null ? null : () => _runDirect(action)),
-          onLongPress: clear == null ? null : () => _runDirect(clear),
+          onTap: open ?? action,
+          onLongPress: clear,
           hint: open != null
               ? 'Open the commander tax controls'
               : clear == null
@@ -141,8 +155,8 @@ extension _GamePages on _TableWorkspaceState {
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: open ?? (action == null ? null : () => _runDirect(action)),
-              onLongPress: clear == null ? null : () => _runDirect(clear),
+              onTap: open ?? action,
+              onLongPress: clear,
               child: SizedBox(
                 height: _playerStatusHeight,
                 child: Column(
@@ -199,29 +213,50 @@ extension _GamePages on _TableWorkspaceState {
         status(
           'Monarch',
           const MonarchCrown(),
-          monarch,
-          () => c.setMonarch(
-            c.session.monarchPlayerId == player.id ? null : player.id,
+          selected('monarch', monarch()),
+          () => change(
+            'monarch',
+            monarch,
+            (on) => c.setMonarch(on ? player.id : null),
           ),
-          clear: monarch ? () => c.setMonarch(null) : null,
+          clear: selected('monarch', monarch())
+              ? () => change(
+                  'monarch',
+                  monarch,
+                  (_) => c.setMonarch(null),
+                  clear: true,
+                )
+              : null,
         ),
         const SizedBox(width: 8),
         status(
           'City’s blessing',
           const Icon(TableManaIcons.ascend),
-          player.citysBlessing,
-          () =>
-              c.setCitysBlessing(player.id, !c.player(player.id).citysBlessing),
+          selected('blessing', blessing()),
+          () => change(
+            'blessing',
+            blessing,
+            (on) => c.setCitysBlessing(player.id, on),
+          ),
         ),
         const SizedBox(width: 8),
         status(
           'Initiative',
           const Icon(Icons.explore_outlined),
-          initiative,
-          () => _board.setInitiative(
-            _board.hasInitiative(player.id) ? null : player.id,
+          selected('initiative', initiative()),
+          () => change(
+            'initiative',
+            initiative,
+            (on) => _board.setInitiative(on ? player.id : null),
           ),
-          clear: initiative ? () => _board.setInitiative(null) : null,
+          clear: selected('initiative', initiative())
+              ? () => change(
+                  'initiative',
+                  initiative,
+                  (_) => _board.setInitiative(null),
+                  clear: true,
+                )
+              : null,
         ),
         const SizedBox(width: 8),
         status(
@@ -246,7 +281,7 @@ extension _GamePages on _TableWorkspaceState {
       builder: (context) => RotatedBox(
         quarterTurns: turns,
         child: ListenableBuilder(
-          listenable: controller,
+          listenable: Listenable.merge([controller, _previews]),
           builder: (context, _) {
             final session = controller.session;
             final valid =
@@ -256,6 +291,21 @@ extension _GamePages on _TableWorkspaceState {
                       .where((source) => source.ownerPlayerId == ownerId)
                       .toList()
                 : <CommanderSource>[];
+            int tax(CommanderSource source) =>
+                _projected('tax:$ownerId:${source.id}', source.tax);
+            Future<void> stepTax(CommanderSource source, int amount) =>
+                _previewStep(
+                  'tax:$ownerId:${source.id}',
+                  (n) => max(0, n + amount),
+                  (id) => controller.adjustCommanderTax(
+                    ownerId,
+                    source.id,
+                    increase: amount > 0,
+                    commandId: id,
+                    expectedSessionId: sessionId,
+                    expectedGeneration: generation,
+                  ),
+                );
             return AlertDialog(
               title: const Text('Commander tax'),
               content: SizedBox(
@@ -273,29 +323,15 @@ extension _GamePages on _TableWorkspaceState {
                         HalfStepper(
                           key: ValueKey('commander-tax-${source.id}'),
                           label: '${_commanderSourceLabel(source)} tax',
-                          value: '+${source.tax}',
+                          value: '+${tax(source)}',
                           decreaseLabel:
                               'Decrease ${_commanderSourceLabel(source)} tax by 2',
                           increaseLabel:
                               'Increase ${_commanderSourceLabel(source)} tax by 2',
-                          onDecrease: controller.busy || source.tax == 0
+                          onDecrease: !valid || tax(source) == 0
                               ? null
-                              : () => controller.adjustCommanderTax(
-                                  ownerId,
-                                  source.id,
-                                  increase: false,
-                                  expectedSessionId: sessionId,
-                                  expectedGeneration: generation,
-                                ),
-                          onIncrease: controller.busy
-                              ? null
-                              : () => controller.adjustCommanderTax(
-                                  ownerId,
-                                  source.id,
-                                  increase: true,
-                                  expectedSessionId: sessionId,
-                                  expectedGeneration: generation,
-                                ),
+                              : () => stepTax(source, -2),
+                          onIncrease: !valid ? null : () => stepTax(source, 2),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -596,7 +632,10 @@ extension _GamePages on _TableWorkspaceState {
       key.isEmpty ? 'unnamed counter' : key;
 
   List<Widget> _counterContent(PlayerState player) {
-    final counters = _editablePlayerCounters(player);
+    final counters = _editablePlayerCounters(player).map(
+      (key, value) =>
+          MapEntry(key, _projected('counter:${player.id}:$key', value)),
+    );
     final disabled = _working || _closing || _navigating || !_validScope;
     return [
       Semantics(
@@ -689,13 +728,7 @@ extension _GamePages on _TableWorkspaceState {
                             'Decrease ${_counterActionLabel(counter.key)}',
                         increaseLabel:
                             'Increase ${_counterActionLabel(counter.key)}',
-                        onDecrease:
-                            disabled ||
-                                (!_pendingPlayerCounters.containsKey((
-                                      player.id,
-                                      counter.key,
-                                    )) &&
-                                    counter.value == 0)
+                        onDecrease: disabled || counter.value == 0
                             ? null
                             : () => _stepPlayerCounter(
                                 player.id,

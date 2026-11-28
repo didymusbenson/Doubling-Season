@@ -31,6 +31,9 @@ extension _LibraryPages on _TableWorkspaceState {
             _UtilityChoice(
               utility: utility,
               definition: definitions[utility.kind],
+              catalogIdentity:
+                  definitions.containsKey(utility.kind) &&
+                  standalone.where((u) => u.kind == utility.kind).length == 1,
             ),
           for (final definition in definitions.values)
             if (!existingKinds.contains(definition.id))
@@ -122,43 +125,58 @@ extension _LibraryPages on _TableWorkspaceState {
     BoardScope scope,
   ) {
     final canInteract = !_working && !_navigating && !_closing;
+    final field = 'visibility:${player.id}:${choice.rowId}';
     return Row(
-      key: choice.utility == null
-          ? ValueKey('utility-choice-${choice.id}')
-          : ValueKey('utility-menu-${choice.utility!.id}'),
+      key: ValueKey('utility-row-${choice.rowId}'),
       children: [
         Expanded(
-          child: ListTile(
-            key: ValueKey('utility-open-${choice.id}'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(choice.name),
-            subtitle: choice.description.isEmpty
-                ? null
-                : ManaText(choice.description),
-            onTap: canInteract
-                ? () => _openUtilityChoice(player, choice, scope)
-                : null,
+          child: KeyedSubtree(
+            key: choice.utility == null
+                ? ValueKey('utility-choice-${choice.id}')
+                : ValueKey('utility-menu-${choice.id}'),
+            child: ListTile(
+              key: ValueKey('utility-open-${choice.id}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(choice.name),
+              subtitle: choice.description.isEmpty
+                  ? null
+                  : ManaText(choice.description),
+              onTap: canInteract
+                  ? () => _openUtilityChoice(player, choice, scope)
+                  : null,
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Semantics(
           label: 'Show ${choice.name} on board',
           child: Switch(
-            key: ValueKey('utility-toggle-${choice.id}'),
-            value: choice.visible,
+            key: ValueKey('utility-toggle-${choice.rowId}'),
+            value: _projected(field, choice.visible ? 1 : 0) != 0,
             onChanged: !canInteract
                 ? null
-                : (visible) => _run(() {
-                    final utility = choice.utility;
-                    return utility == null
-                        ? _board.addUtility(
-                            player.id,
-                            choice.id,
-                            captured: scope,
-                          )
+                : (visible) => _previewStep(field, (_) => visible ? 1 : 0, (_) {
+                    // Resolve an initially absent definition after earlier
+                    // writes settle. An immediate off/on cannot add a duplicate.
+                    final id =
+                        choice.utility?.id ??
+                        c
+                            .player(player.id)
+                            .utilities
+                            .where((u) => u.kind == choice.id)
+                            .firstOrNull
+                            ?.id;
+                    return id == null
+                        ? (visible
+                              ? _board.addUtility(
+                                  player.id,
+                                  choice.id,
+                                  captured: scope,
+                                )
+                              : Future<void>.value())
                         : _board.setUtility(
                             player.id,
-                            utility.id,
+                            id,
                             visible: visible,
                             captured: scope,
                           );
@@ -320,9 +338,12 @@ extension _LibraryPages on _TableWorkspaceState {
         utility.kind == 'custom_tracker' || utility.kind == 'custom_toggle';
     final key = 'utility.${utility.id}';
     final scope = _board.scope(p!.id);
-    final suppliedDescription = utility.description.trim().isNotEmpty
-        ? utility.description.trim()
-        : definition?.description ?? '';
+    final suppliedDescription = UtilityState.actionInstructions(
+      utility.kind,
+      utility.description.trim().isNotEmpty
+          ? utility.description.trim()
+          : definition?.description ?? '',
+    );
     final description =
         suppliedDescription.isEmpty && utility.kind == 'storm_count'
         ? 'Count spells cast this turn, including spells cast by other players.'
@@ -557,7 +578,16 @@ extension _LibraryPages on _TableWorkspaceState {
     }
     final scope = _board.scope(player.id);
     final revision = c.session.revision;
-    final currentValue = _board.utilityValue(player.id, utility.id);
+    final field = 'utility:${player.id}:${utility.id}';
+    final currentValue = _projected(
+      field,
+      _board.utilityValue(player.id, utility.id),
+    );
+    Future<void> adjust(int delta) => _previewStep(
+      field,
+      (n) => utility.previewDelta(n, delta),
+      (id) => _board.adjustUtility(player.id, utility.id, delta, commandId: id),
+    );
     final standalone = _board.isStandaloneUtilityKind(utility.kind);
     final toggle = utility.configuration['type'] == null
         ? definition?.type == WidgetType.toggle ||
@@ -648,50 +678,25 @@ extension _LibraryPages on _TableWorkspaceState {
               child: _stepper(
                 'Value',
                 currentValue,
-                () => _runDirect(
-                  () => _board.adjustUtility(player.id, utility.id, -step),
-                ),
-                () => _runDirect(
-                  () => _board.adjustUtility(player.id, utility.id, step),
-                ),
+                () => adjust(-step),
+                () => adjust(step),
                 minimum: utility.kind == 'life_total' ? null : 0,
                 maximum: utility.kind == UtilityState.speedKind
                     ? UtilityState.speedMax
                     : null,
                 valueLabel: utility.formatValue(currentValue),
                 holdMinus: utility.legacySingleStepHold
-                    ? () => _runDirect(
-                        () => _board.adjustUtility(
-                          player.id,
-                          utility.id,
-                          -utility.legacyHoldIncrement,
-                        ),
-                      )
+                    ? () => adjust(-utility.legacyHoldIncrement)
                     : null,
                 holdPlus: utility.legacySingleStepHold
-                    ? () => _runDirect(
-                        () => _board.adjustUtility(
-                          player.id,
-                          utility.id,
-                          utility.legacyHoldIncrement,
-                        ),
-                      )
+                    ? () => adjust(utility.legacyHoldIncrement)
                     : null,
                 holdMinusStep: utility.legacySingleStepHold
                     ? null
-                    : (amount) => _runDirect(
-                        () => _board.adjustUtility(
-                          player.id,
-                          utility.id,
-                          -amount,
-                        ),
-                      ),
+                    : (amount) => adjust(-amount),
                 holdPlusStep: utility.legacySingleStepHold
                     ? null
-                    : (amount) => _runDirect(
-                        () =>
-                            _board.adjustUtility(player.id, utility.id, amount),
-                      ),
+                    : (amount) => adjust(amount),
               ),
             ),
             if (utility.kind != 'storm_count' &&
@@ -1867,14 +1872,23 @@ extension _LibraryPages on _TableWorkspaceState {
 /// Catalog order and identity never depend on visibility, so a switch cannot
 /// move its own row. Imported/custom duplicate instances remain independent.
 class _UtilityChoice {
-  const _UtilityChoice({this.utility, this.definition});
+  const _UtilityChoice({
+    this.utility,
+    this.definition,
+    this.catalogIdentity = false,
+  });
+  final bool catalogIdentity;
+  String get rowId => catalogIdentity ? definition!.id : id;
   final UtilityState? utility;
   final WidgetDefinition? definition;
   String get id => utility?.id ?? definition!.id;
   String get name => utility?.name ?? definition!.name;
-  String get description => utility?.description.isNotEmpty == true
-      ? utility!.description
-      : definition?.description ?? '';
+  String get description => UtilityState.actionInstructions(
+    utility?.kind ?? id,
+    utility?.description.isNotEmpty == true
+        ? utility!.description
+        : definition?.description ?? '',
+  );
   String get sortName => name.toLowerCase();
   bool get visible => utility?.visible ?? false;
   bool matches(String query) {

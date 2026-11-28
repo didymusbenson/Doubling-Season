@@ -1659,7 +1659,12 @@ class BoardService {
 
   /// Relative gestures resolve values inside the serialized writer, so a burst
   /// of taps cannot repeatedly overwrite the same rendered absolute value.
-  Future<void> adjustUtility(String playerId, String id, int delta) => _commit(
+  Future<void> adjustUtility(
+    String playerId,
+    String id,
+    int delta, {
+    String? commandId,
+  }) => _commit(
     playerId,
     'Adjust utility ${delta >= 0 ? '+' : ''}$delta',
     (s, p) {
@@ -1685,6 +1690,7 @@ class BoardService {
       }
     },
     groupKey: 'utility:$id:${delta.sign}',
+    commandId: commandId,
     delta: delta,
   );
   Future<void> toggleUtility(String playerId, String id) => _commit(
