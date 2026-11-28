@@ -480,7 +480,19 @@ extension _TokenPages on _TableWorkspaceState {
     toughness: _field('custom.toughness'),
     colors: _field('custom.colors'),
     builder: (validation) => _list([
-      _section('Custom token'),
+      Row(
+        children: [
+          Expanded(child: _section('Custom token')),
+          _button(
+            'Cancel',
+            () => _update(() {
+              _createCustom = false;
+              _clearCustomTokenDraft();
+            }),
+            icon: Icons.close,
+          ),
+        ],
+      ),
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -574,14 +586,6 @@ extension _TokenPages on _TableWorkspaceState {
       Wrap(
         spacing: 10,
         children: [
-          _button(
-            'Cancel',
-            () => _update(() {
-              _createCustom = false;
-              _clearCustomTokenDraft();
-            }),
-            icon: Icons.close,
-          ),
           _button('Save custom token', () {
             if (!validation.validate()) return;
             _run(() async {
