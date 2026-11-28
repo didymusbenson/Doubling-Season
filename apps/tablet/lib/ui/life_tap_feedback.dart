@@ -16,10 +16,12 @@ class LifeTapFeedback extends ChangeNotifier {
   final String playerId;
   final List<_LifeReceipt> _pending = [];
   bool _disposed = false;
+  late TabletState _observedState = controller.state;
   String? error;
   _LifeReceipt? _errorScope;
 
   LifeTapFeedback(this.controller, {required this.playerId}) {
+    _observedState = controller.state;
     controller.addListener(_refresh);
   }
 
@@ -118,7 +120,8 @@ class LifeTapFeedback extends ChangeNotifier {
   }
 
   void _refresh() {
-    if (_disposed) return;
+    if (_disposed || identical(_observedState, controller.state)) return;
+    _observedState = controller.state;
     _pending.removeWhere((receipt) => !_unacknowledged(receipt));
     // A removed/replaced seat must not carry an old save warning into a new game.
     if (_player == null ||

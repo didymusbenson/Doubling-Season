@@ -22,10 +22,12 @@ class _DelayedRepository extends MemoryTableRepository {
   _DelayedRepository([TabletState? state])
     : super(state ?? TabletState.initial());
   bool delay = true;
+  VoidCallback? onSaveStart;
   final waits = <Completer<void>>[];
 
   @override
   Future<void> save(TabletState state) async {
+    onSaveStart?.call();
     if (delay) {
       final wait = Completer<void>();
       waits.add(wait);
@@ -47,11 +49,21 @@ void main() {
     Size size,
     int turns, {
     WorkspacePage page = WorkspacePage.commanderDamage,
+    bool partners = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    repository = _DelayedRepository();
+    final initial = TabletState.initial();
+    if (partners) {
+      final owner = initial.session.players.last.id;
+      initial.session.commanders.addAll([
+        CommanderSource(id: 'primary', ownerPlayerId: owner, name: 'Commander'),
+        CommanderSource(id: 'partner', ownerPlayerId: owner, name: 'Partner'),
+      ]);
+      initial.session.players.first.commanderDamage['primary'] = 2;
+    }
+    repository = _DelayedRepository(initial);
     controller = TableController(repository: repository);
     await controller.initialize();
     catalog = TabletCatalog(controller)..loaded = true;
@@ -176,9 +188,18 @@ void main() {
       await tester.pump();
       final toggle = find.byKey(const ValueKey('utility-toggle-the_ring'));
       final original = tester.element(toggle);
+      bool? switchValueAtSaveStart;
+      repository.onSaveStart = () =>
+          switchValueAtSaveStart ??= tester.widget<Switch>(toggle).value;
       await tester.tap(toggle);
       await tester.pump();
       expect(tester.widget<Switch>(toggle).value, isTrue);
+      expect(
+        switchValueAtSaveStart,
+        isTrue,
+        reason:
+            'The first frame updates the switch before durable work starts.',
+      );
       expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(
@@ -311,6 +332,105 @@ void main() {
         catalog.dispose();
         controller.dispose();
         expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final turns in [0, 2]) {
+    testWidgets(
+      'partner gesture deltas are independent, signed, reconciled and expire: $turns',
+      (tester) async {
+        await open(tester, const Size(1133, 744), turns, partners: true);
+        final energyBefore = counter(tester, 'energy');
+        final initialCommands = controller.session.history.length;
+        String? valueAtSaveStart;
+        HalfStepper source(String id) => tester.widget<HalfStepper>(
+          find.descendant(
+            of: find.byKey(ValueKey('commander-tracker-$id')),
+            matching: find.byType(HalfStepper),
+          ),
+        );
+        String? delta(String id) {
+          final finder = find.descendant(
+            of: find.byKey(ValueKey('$id-damage-delta')),
+            matching: find.byType(Text),
+          );
+          return finder.evaluate().isEmpty
+              ? null
+              : tester.widget<Text>(finder).data;
+        }
+
+        Future<void> tap(String id, bool up) async {
+          await tester.tap(
+            find.byKey(
+              ValueKey('commander-${up ? 'increase' : 'decrease'}-$id'),
+            ),
+          );
+          await tester.pump();
+        }
+
+        repository.onSaveStart = () =>
+            valueAtSaveStart ??= source('primary').value;
+        final otherSourceBefore = source('partner');
+        await tap('primary', false);
+        expect(
+          valueAtSaveStart,
+          '1',
+          reason:
+              'Source UI must already have rendered when persistence starts.',
+        );
+        expect(source('partner'), same(otherSourceBefore));
+        expect(counter(tester, 'energy'), same(energyBefore));
+        expect(delta('primary'), '-1');
+        expect(delta('partner'), isNull);
+        expect(find.textContaining('· 41 life'), findsOneWidget);
+        // Hold for a clamped -5, not another -5 of actual loss. A blocked write
+        // must not create additional repeats after the finger is released.
+        final held = await tester.startGesture(
+          tester.getCenter(
+            find.byKey(const ValueKey('commander-decrease-primary')),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
+        await held.up();
+        await tester.pump();
+        expect(source('primary').value, '0');
+        expect(delta('primary'), '-2');
+        await tap('partner', true);
+        expect(delta('partner'), '+1');
+        await tap('primary', true);
+        expect(delta('primary'), '-1');
+        expect(find.textContaining('· 40 life'), findsOneWidget);
+        // First tap fails. Rebase the held correction on the durable 2, leaving
+        // its effective -2 and the final +1. The partner's change is unaffected.
+        await release(tester, 0, fail: true);
+        expect(delta('primary'), '-1');
+        expect(delta('partner'), '+1');
+        await release(tester, 1);
+        await release(tester, 2);
+        await release(tester, 3);
+        expect(controller.player(playerId).commanderDamage, {
+          'primary': 1,
+          'partner': 1,
+        });
+        expect(controller.player(playerId).life, 40);
+        expect(
+          controller.session.history
+              .skip(initialCommands)
+              .expand((e) => e.commands)
+              .map((c) => c.delta),
+          [-2, 1, 1],
+        );
+        expect(delta('primary'), '-1');
+        expect(delta('partner'), '+1');
+        await tester.pump(
+          TableController.groupingWindow + const Duration(milliseconds: 10),
+        );
+        expect(delta('primary'), isNull);
+        expect(delta('partner'), isNull);
+        expect(source('primary').value, '1');
+        await close(tester);
       },
     );
   }

@@ -148,41 +148,57 @@ extension _LibraryPages on _TableWorkspaceState {
           ),
         ),
         const SizedBox(width: 8),
-        Semantics(
-          label: 'Show ${choice.name} on board',
-          child: Switch(
-            key: ValueKey('utility-toggle-${choice.rowId}'),
-            value: _projected(field, choice.visible ? 1 : 0) != 0,
-            onChanged: !canInteract
-                ? null
-                : (visible) => _previewStep(field, (_) => visible ? 1 : 0, (_) {
-                    // Resolve an initially absent definition after earlier
-                    // writes settle. An immediate off/on cannot add a duplicate.
-                    final id =
-                        choice.utility?.id ??
-                        c
-                            .player(player.id)
-                            .utilities
-                            .where((u) => u.kind == choice.id)
-                            .firstOrNull
-                            ?.id;
-                    return id == null
-                        ? (visible
-                              ? _board.addUtility(
-                                  player.id,
-                                  choice.id,
-                                  captured: scope,
-                                )
-                              : Future<void>.value())
-                        : _board.setUtility(
-                            player.id,
-                            id,
-                            visible: visible,
-                            captured: scope,
-                          );
-                  }),
-          ),
-        ),
+        _fieldPreview(field, () {
+          final visible = _projected(field, choice.visible ? 1 : 0) != 0;
+          Future<void> change(bool visible) =>
+              _previewStep(field, (_) => visible ? 1 : 0, (_) {
+                // Resolve an initially absent definition after earlier
+                // writes settle. An immediate off/on cannot add a duplicate.
+                final id =
+                    choice.utility?.id ??
+                    c
+                        .player(player.id)
+                        .utilities
+                        .where((u) => u.kind == choice.id)
+                        .firstOrNull
+                        ?.id;
+                return id == null
+                    ? (visible
+                          ? _board.addUtility(
+                              player.id,
+                              choice.id,
+                              captured: scope,
+                            )
+                          : Future<void>.value())
+                    : _board.setUtility(
+                        player.id,
+                        id,
+                        visible: visible,
+                        captured: scope,
+                      );
+              });
+          return Semantics(
+            label: 'Show ${choice.name} on board',
+            child: GestureDetector(
+              // Let the native switch own drags. Taps in the trailing gutter
+              // belong to visibility too, not the row's details navigation.
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTap: canInteract ? () => change(!visible) : null,
+              child: SizedBox(
+                width: 70,
+                height: 58,
+                child: Center(
+                  child: Switch(
+                    key: ValueKey('utility-toggle-${choice.rowId}'),
+                    value: visible,
+                    onChanged: canInteract ? change : null,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
       ],
     );
   }

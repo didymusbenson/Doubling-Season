@@ -31,6 +31,7 @@ import '../game_drawer_body.dart';
 import '../table_mana_icons.dart';
 import '../biohazard_icon.dart';
 import '../half_stepper.dart';
+import '../gesture_total.dart';
 import '../die_outline.dart';
 import 'dice_roll.dart';
 import 'dice_motion_preference.dart';
@@ -336,7 +337,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     _board = BoardService(c, catalog);
     _presets = PresetService(c, catalog);
     _restoreDraft();
-    c.addListener(_refresh);
+    _observedState = c.state;
+    c.addListener(_refreshCommitted);
     catalog.addListener(_refresh);
     if (!catalog.loaded) catalog.load();
   }
@@ -398,6 +400,23 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   void _update(VoidCallback callback) {
     if (mounted && !_closing && !_navigating) setState(callback);
   }
+
+  late TabletState _observedState;
+  void _refreshCommitted() {
+    // Busy-only notifications do not change any workspace control. Direct
+    // failures and inline status already have explicit presentation state.
+    if (identical(_observedState, c.state)) return;
+    _observedState = c.state;
+    _refresh();
+  }
+
+  Widget _fieldPreview(String field, Widget Function() builder) =>
+      RepaintBoundary(
+        child: ListenableBuilder(
+          listenable: _previews.watch(field),
+          builder: (_, _) => builder(),
+        ),
+      );
 
   void _refresh() {
     if (mounted) setState(() {});
@@ -680,14 +699,39 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     if (_working || _closing || _navigating || !_validScope) {
       return Future.value();
     }
-    setState(() {
-      onPreviewBegin?.call();
-      if (preview != null) {
-        _previews.begin(c.session, preview.$1, preview.$2, preview.$3);
-      }
-    });
+    final field = preview?.$2;
+    final local =
+        field != null &&
+        (field.startsWith('damage:') ||
+            field.startsWith('counter:') ||
+            field.startsWith('visibility:') ||
+            field.startsWith('tax:'));
+    if (preview != null) {
+      _previews.begin(
+        c.session,
+        preview.$1,
+        preview.$2,
+        preview.$3,
+        burstWindow: field!.startsWith('damage:')
+            ? TableController.groupingWindow
+            : null,
+      );
+    }
+    onPreviewBegin?.call();
+    if (!local) setState(() {});
+    // Reserve the place in the queue immediately, but rasterize the immediate
+    // feedback before synchronous draft/validation work can occupy the UI
+    // isolate. A paused app has no frames: in that case proceed directly.
+    final binding = WidgetsBinding.instance;
+    final painted = binding.framesEnabled && local
+        ? binding.endOfFrame.timeout(
+            const Duration(milliseconds: 100),
+            onTimeout: () {},
+          )
+        : null;
     final operation = _directQueue.then((_) async {
       try {
+        if (painted != null) await painted;
         if (!mounted || !_validScope) return;
         if (!await _flushInline()) {
           throw StateError('The current text edit could not be saved.');
@@ -705,12 +749,9 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
         if (mounted) setState(() => _error = _directFailure);
       } finally {
         if (mounted) {
-          setState(() {
-            onPreviewFinish?.call();
-            if (preview != null) {
-              _previews.finish(preview.$1);
-            }
-          });
+          onPreviewFinish?.call();
+          if (preview != null) _previews.finish(preview.$1);
+          if (!local) setState(() {});
         }
       }
     });
@@ -1333,7 +1374,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     if (widget.drawerController?._workspace == this) {
       widget.drawerController?._workspace = null;
     }
-    c.removeListener(_refresh);
+    c.removeListener(_refreshCommitted);
     catalog.removeListener(_refresh);
     for (final edit in _inlineEdits.values) {
       edit.timer?.cancel();

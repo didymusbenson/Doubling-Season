@@ -11,8 +11,10 @@ class BoardReorderFeedback extends ChangeNotifier {
   final String playerId;
   final List<_OrderReceipt> _pending = [];
   bool _disposed = false;
+  late TabletState _observedState = board.controller.state;
 
   BoardReorderFeedback(this.board, {required this.playerId}) {
+    _observedState = board.controller.state;
     board.controller.addListener(_refresh);
   }
 
@@ -96,7 +98,8 @@ class BoardReorderFeedback extends ChangeNotifier {
   }
 
   void _refresh() {
-    if (_disposed) return;
+    if (_disposed || identical(_observedState, board.controller.state)) return;
+    _observedState = board.controller.state;
     _pending.removeWhere((r) => !_unacknowledged(r));
     notifyListeners();
   }

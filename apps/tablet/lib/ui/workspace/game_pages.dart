@@ -632,10 +632,7 @@ extension _GamePages on _TableWorkspaceState {
       key.isEmpty ? 'unnamed counter' : key;
 
   List<Widget> _counterContent(PlayerState player) {
-    final counters = _editablePlayerCounters(player).map(
-      (key, value) =>
-          MapEntry(key, _projected('counter:${player.id}:$key', value)),
-    );
+    final counters = _editablePlayerCounters(player);
     final disabled = _working || _closing || _navigating || !_validScope;
     return [
       Semantics(
@@ -651,100 +648,109 @@ extension _GamePages on _TableWorkspaceState {
         container: true,
         explicitChildNodes: true,
         child: _counterGrid([
-          for (final counter in counters.entries)
-            Semantics(
-              key: ValueKey('player-counter-${counter.key}'),
-              identifier: 'player-counter-${counter.key}',
-              container: true,
-              explicitChildNodes: true,
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
+          for (final entry in counters.entries)
+            _fieldPreview('counter:${player.id}:${entry.key}', () {
+              final counter = MapEntry(
+                entry.key,
+                _projected('counter:${player.id}:${entry.key}', entry.value),
+              );
+              return Semantics(
+                key: ValueKey('player-counter-${counter.key}'),
+                identifier: 'player-counter-${counter.key}',
+                container: true,
+                explicitChildNodes: true,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
                   ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: HalfStepper(
-                        height: _playerCounterHeight,
-                        label: _counterActionLabel(counter.key),
-                        value: '${counter.value}',
-                        displayPadding: 22,
-                        iconPadding: 5,
-                        iconSize: 17,
-                        displayOverlay: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (counter.key == 'radiation')
-                                      const BiohazardIcon(size: 18)
-                                    else
-                                      Icon(switch (counter.key) {
-                                        'energy' => Icons.bolt,
-                                        'poison' => Icons.science_outlined,
-                                        'experience' => Icons.auto_awesome,
-                                        _ => Icons.hexagon_outlined,
-                                      }, size: 18),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      '${counter.value}',
-                                      key: ValueKey(
-                                        'player-counter-value-${counter.key}',
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: HalfStepper(
+                          height: _playerCounterHeight,
+                          label: _counterActionLabel(counter.key),
+                          value: '${counter.value}',
+                          displayPadding: 22,
+                          iconPadding: 5,
+                          iconSize: 17,
+                          displayOverlay: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (counter.key == 'radiation')
+                                        const BiohazardIcon(size: 18)
+                                      else
+                                        Icon(switch (counter.key) {
+                                          'energy' => Icons.bolt,
+                                          'poison' => Icons.science_outlined,
+                                          'experience' => Icons.auto_awesome,
+                                          _ => Icons.hexagon_outlined,
+                                        }, size: 18),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '${counter.value}',
+                                        key: ValueKey(
+                                          'player-counter-value-${counter.key}',
+                                        ),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
                                       ),
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleLarge,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                ),
+                                child: Text(
+                                  _counterLabel(counter.key),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
                               ),
-                              child: Text(
-                                _counterLabel(counter.key),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
+                          decreaseLabel:
+                              'Decrease ${_counterActionLabel(counter.key)}',
+                          increaseLabel:
+                              'Increase ${_counterActionLabel(counter.key)}',
+                          onDecrease: disabled || counter.value == 0
+                              ? null
+                              : () => _stepPlayerCounter(
+                                  player.id,
+                                  counter.key,
+                                  -1,
+                                ),
+                          onIncrease: disabled
+                              ? null
+                              : () => _stepPlayerCounter(
+                                  player.id,
+                                  counter.key,
+                                  1,
+                                ),
                         ),
-                        decreaseLabel:
-                            'Decrease ${_counterActionLabel(counter.key)}',
-                        increaseLabel:
-                            'Increase ${_counterActionLabel(counter.key)}',
-                        onDecrease: disabled || counter.value == 0
-                            ? null
-                            : () => _stepPlayerCounter(
-                                player.id,
-                                counter.key,
-                                -1,
-                              ),
-                        onIncrease: disabled
-                            ? null
-                            : () =>
-                                  _stepPlayerCounter(player.id, counter.key, 1),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
         ]),
       ),
     ];

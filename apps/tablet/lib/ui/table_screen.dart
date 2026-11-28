@@ -21,7 +21,7 @@ import 'half_stepper.dart';
 import 'life_tap_feedback.dart';
 import 'control_previews.dart';
 import 'board_reorder_feedback.dart';
-import 'monarch_crown.dart';
+import 'gesture_total.dart';
 import 'table_mana_icons.dart';
 import 'biohazard_icon.dart';
 import 'ring_inline.dart';
@@ -54,6 +54,15 @@ class _TableScreenState extends State<TableScreen>
     with SingleTickerProviderStateMixin {
   late final TabletCatalog catalog = TabletCatalog(widget.controller);
   late final BoardService board = BoardService(widget.controller, catalog);
+  // A saving/idle transition only changes the hub's accessibility label.
+  // Do not rebuild/re-layout the board or its inactive seats on queue entry.
+  late final _boardView = ValueNotifier(_boardSnapshot);
+  (TabletState, String?, String?) get _boardSnapshot => (
+    widget.controller.state,
+    widget.controller.error,
+    widget.controller.recoveryMessage,
+  );
+  void _syncBoard() => _boardView.value = _boardSnapshot;
   bool modalOpen = false;
   bool phoneVisited = false;
   Size lastTabletSize = const Size(900, 700);
@@ -133,11 +142,14 @@ class _TableScreenState extends State<TableScreen>
   @override
   void initState() {
     super.initState();
+    widget.controller.addListener(_syncBoard);
     unawaited(catalog.load());
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncBoard);
+    _boardView.dispose();
     drawerAnimation.dispose();
     for (final feedback in _presentationLife.values) {
       feedback.dispose();
@@ -200,7 +212,7 @@ class _TableScreenState extends State<TableScreen>
           onPointerUp: (event) => _activePointers.remove(event.pointer),
           onPointerCancel: (event) => _activePointers.remove(event.pointer),
           child: ListenableBuilder(
-            listenable: Listenable.merge([controller, drawerAnimation]),
+            listenable: Listenable.merge([_boardView, drawerAnimation]),
             builder: (context, _) => _presentations(
               context,
               LayoutBuilder(
@@ -823,6 +835,11 @@ class _TableScreenState extends State<TableScreen>
   @override
   void didUpdateWidget(covariant TableScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncBoard);
+      widget.controller.addListener(_syncBoard);
+      _syncBoard();
+    }
     if (oldWidget.compactPlayerOne != widget.compactPlayerOne) {
       _cancelActivePointers();
       interactionEpoch++;
@@ -1234,25 +1251,28 @@ class _GameHub extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     elevation: 4,
     clipBehavior: Clip.antiAlias,
-    child: Semantics(
-      // The web host contains only the two-seat label's invisible DOM text.
-      // Its accessible label/value and native 52px action remain unchanged.
-      identifier: twoPlayer ? 'two-player-game-menu' : 'game-menu',
-      label: 'Game controls',
-      value:
-          '${expanded ? 'Expanded' : 'Collapsed'}, ${controller.busy ? 'Saving game' : 'Game saved'}',
-      button: true,
-      expanded: expanded,
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: IconButton(
-        onPressed: onPressed,
-        icon: const Icon(Icons.tune),
-        style: IconButton.styleFrom(
-          shape: const CircleBorder(),
-          minimumSize: const Size(52, 52),
-          maximumSize: const Size(52, 52),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    child: ListenableBuilder(
+      listenable: controller,
+      builder: (_, _) => Semantics(
+        // The web host contains only the two-seat label's invisible DOM text.
+        // Its accessible label/value and native 52px action remain unchanged.
+        identifier: twoPlayer ? 'two-player-game-menu' : 'game-menu',
+        label: 'Game controls',
+        value:
+            '${expanded ? 'Expanded' : 'Collapsed'}, ${controller.busy ? 'Saving game' : 'Game saved'}',
+        button: true,
+        expanded: expanded,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: IconButton(
+          onPressed: onPressed,
+          icon: const Icon(Icons.tune),
+          style: IconButton.styleFrom(
+            shape: const CircleBorder(),
+            minimumSize: const Size(52, 52),
+            maximumSize: const Size(52, 52),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
         ),
       ),
     ),
@@ -2590,7 +2610,7 @@ class _LifePanel extends StatelessWidget {
                                   'life:${player.id}'
                           ? controller.session.history.last
                           : null,
-                      builder: (delta) => _LifeNumber(
+                      builder: (delta) => GestureTotal(
                         playerId: player.id,
                         monarch: monarch,
                         life: lifeFeedback.life,
@@ -3501,146 +3521,4 @@ class _LifeDeltaState extends State<_LifeDelta> {
 
   @override
   Widget build(BuildContext context) => widget.builder(delta);
-}
-
-/// Fit the total symmetrically, then anchor the delta to its painted text bounds.
-/// Delta presence/sign never shifts the total, and neither depends on corner
-/// alignment. Reserved side slots also bound long signed changes.
-class _LifeNumber extends StatelessWidget {
-  final String playerId;
-  final bool monarch;
-  final int life;
-  final int? delta;
-  final Color? color;
-  final double fontSize;
-  const _LifeNumber({
-    required this.playerId,
-    required this.monarch,
-    required this.life,
-    required this.delta,
-    required this.color,
-    required this.fontSize,
-  });
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final style = DefaultTextStyle.of(context).style.merge(
-        TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w400,
-          height: 1,
-          color: color,
-        ),
-      );
-      final scaler = MediaQuery.textScalerOf(context);
-      final painter = TextPainter(
-        text: TextSpan(text: '$life', style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: scaler,
-      )..layout();
-      final slot = box.maxWidth < 180 ? 26.0 : 42.0;
-      const gap = 4.0;
-      final available = math.max(1.0, box.maxWidth - 2 * (slot + gap + 2));
-      final scale = math.min(
-        1.0,
-        math.min(available / painter.width, box.maxHeight / painter.height),
-      );
-      final width = painter.width * scale;
-      final height = painter.height * scale;
-      painter.dispose();
-      final positive = (delta ?? 0) >= 0;
-      final numberLeft = (box.maxWidth - width) / 2;
-      final numberTop = (box.maxHeight - height) / 2;
-      // Perch on the leading digit, rather than adding a separate status chip.
-      // These are the same fitted text bounds used by the delta. The crown
-      // therefore follows negative/long totals and text scaling without moving
-      // the number, delta, ledger, or either full life hit region.
-      final crownSize = math.min(56.0, height * .68);
-      final crownLeft = math.max(3.0, numberLeft - crownSize * .36);
-      final crownTop = numberTop - crownSize * .50;
-      return Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: (box.maxWidth - width) / 2,
-            top: (box.maxHeight - height) / 2,
-            width: width,
-            height: height,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '$life',
-                key: ValueKey('$playerId-life-number'),
-                textDirection: TextDirection.ltr,
-                textScaler: scaler,
-                style: style,
-              ),
-            ),
-          ),
-          if (monarch)
-            Positioned(
-              left: crownLeft,
-              top: crownTop,
-              width: crownSize,
-              height: crownSize,
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey('$playerId-monarch-crown'),
-                tween: Tween(begin: 0, end: 1),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, child) => Opacity(
-                  opacity: value,
-                  child: Transform.scale(
-                    scale: .88 + .12 * value,
-                    alignment: Alignment.bottomRight,
-                    child: child,
-                  ),
-                ),
-                child: Transform.rotate(
-                  angle: -.24,
-                  child: MonarchCrown(size: crownSize, worn: true),
-                ),
-              ),
-            ),
-          Positioned(
-            left: positive
-                ? (box.maxWidth + width) / 2 + gap
-                : (box.maxWidth - width) / 2 - gap - slot,
-            top: 0,
-            bottom: 0,
-            width: slot,
-            child: KeyedSubtree(
-              key: ValueKey('$playerId-life-delta'),
-              child: delta == null
-                  ? const SizedBox.shrink()
-                  : Align(
-                      alignment: positive
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Semantics(
-                          label: 'Life change ${positive ? '+' : ''}$delta',
-                          liveRegion: true,
-                          child: Text(
-                            '${positive ? '+' : ''}$delta',
-                            textDirection: TextDirection.ltr,
-                            style: TextStyle(
-                              fontSize: 14,
-                              height: 1,
-                              fontWeight: FontWeight.w700,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }

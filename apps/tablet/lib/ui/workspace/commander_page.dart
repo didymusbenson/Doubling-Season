@@ -53,7 +53,7 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
       c.session.players,
       widget.quarterTurns,
     );
-    final life = sources.fold<int>(recipient.life, (life, source) {
+    int headerLife() => sources.fold<int>(recipient.life, (life, source) {
       final saved = recipient.commanderDamage[source.id] ?? 0;
       return life -
           (_projected('damage:${recipient.id}:${source.id}', saved) - saved);
@@ -67,13 +67,16 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    '$_seatName · $life life',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                  child: ListenableBuilder(
+                    listenable: _previews,
+                    builder: (_, _) => Text(
+                      '$_seatName · ${headerLife()} life',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -275,107 +278,102 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
   }) {
     final identity = c.profile(owner.seatId);
     final label = _commanderSourceLabel(source);
-    final damage = _projected(
-      'damage:${recipient.id}:${source.id}',
-      recipient.commanderDamage[source.id] ?? 0,
-    );
-    return Semantics(
-      key: ValueKey('commander-tracker-${source.id}'),
-      identifier: 'commander-tracker-${source.id}',
-      container: true,
-      explicitChildNodes: true,
-      child: LayoutBuilder(
-        builder: (context, bounds) => HalfStepper(
-          height: bounds.maxHeight,
-          label: '$label commander damage from ${identity.name}',
-          value: '$damage',
-          displayOverlay: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-                child: Text(
-                  '${identity.name}${owner.id == recipient.id ? ' · me' : ''}',
-                  key: ValueKey('commander-source-owner-label-${source.id}'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.1,
-                    color: Color(0xEEFFFFFF),
-                    shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
-                  ),
-                ),
-              ),
-              if (partnerIndex != null)
-                Text(
-                  _focusedCommanderRole(source),
-                  key: ValueKey('commander-source-role-${source.id}'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 30),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '$damage',
-                      style: TextStyle(
-                        fontSize: ((bounds.maxHeight - 24) * .65).clamp(
-                          28,
-                          100,
-                        ),
-                        height: 1,
-                        fontWeight: FontWeight.w500,
-                        color: damage >= 21
-                            ? const Color(0xFFFFB485)
-                            : Colors.white,
-                        shadows: const [
-                          Shadow(color: Colors.black87, blurRadius: 8),
-                        ],
-                      ),
+    final field = 'damage:${recipient.id}:${source.id}';
+    final saved = recipient.commanderDamage[source.id] ?? 0;
+    return _fieldPreview(field, () {
+      final damage = _projected(field, saved);
+      return Semantics(
+        key: ValueKey('commander-tracker-${source.id}'),
+        identifier: 'commander-tracker-${source.id}',
+        container: true,
+        explicitChildNodes: true,
+        child: LayoutBuilder(
+          builder: (context, bounds) => HalfStepper(
+            height: bounds.maxHeight,
+            label: '$label commander damage from ${identity.name}',
+            value: '$damage',
+            displayOverlay: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
+                  child: Text(
+                    '${identity.name}${owner.id == recipient.id ? ' · me' : ''}',
+                    key: ValueKey('commander-source-owner-label-${source.id}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.1,
+                      color: Color(0xEEFFFFFF),
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          foregroundColor: Colors.white,
-          iconSize: 19,
-          iconPadding: 9,
-          iconY: .2,
-          displayPadding: 30,
-          decreaseKey: ValueKey('commander-decrease-${source.id}'),
-          increaseKey: ValueKey('commander-increase-${source.id}'),
-          decreaseLabel:
-              'Decrease $label damage from ${identity.name}; restore one life',
-          increaseLabel:
-              'Increase $label damage from ${identity.name}; lose one life',
-          onDecrease: disabled
-              ? null
-              : () => _stepCommander(recipient, source, -1),
-          onIncrease: disabled
-              ? null
-              : () => _stepCommander(recipient, source, 1),
-          onDecreaseHoldStep: disabled
-              ? null
-              : (amount) => _stepCommander(recipient, source, -amount),
-          onIncreaseHoldStep: disabled
-              ? null
-              : (amount) => _stepCommander(recipient, source, amount),
-          interactionEpoch: Object.hash(
-            _sessionId,
-            _sessionGeneration,
-            _closing,
-            _navigating,
-            _directFailureEpoch,
+                if (partnerIndex != null)
+                  Text(
+                    _focusedCommanderRole(source),
+                    key: ValueKey('commander-source-role-${source.id}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: bounds.maxWidth < 100 ? 9 : 19,
+                    ),
+                    child: GestureTotal(
+                      playerId: source.id,
+                      metric: 'damage',
+                      changeLabel: 'Commander damage change',
+                      monarch: false,
+                      life: damage,
+                      delta: _previews.burstDelta(c.session, field, saved),
+                      fontSize: ((bounds.maxHeight - 24) * .65).clamp(28, 100),
+                      color: damage >= 21
+                          ? const Color(0xFFFFB485)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            foregroundColor: Colors.white,
+            iconSize: 19,
+            iconPadding: 9,
+            iconY: .2,
+            displayPadding: 30,
+            decreaseKey: ValueKey('commander-decrease-${source.id}'),
+            increaseKey: ValueKey('commander-increase-${source.id}'),
+            decreaseLabel:
+                'Decrease $label damage from ${identity.name}; restore one life',
+            increaseLabel:
+                'Increase $label damage from ${identity.name}; lose one life',
+            onDecrease: disabled
+                ? null
+                : () => _stepCommander(recipient, source, -1),
+            onIncrease: disabled
+                ? null
+                : () => _stepCommander(recipient, source, 1),
+            onDecreaseHoldStep: disabled
+                ? null
+                : (amount) => _stepCommander(recipient, source, -amount),
+            onIncreaseHoldStep: disabled
+                ? null
+                : (amount) => _stepCommander(recipient, source, amount),
+            interactionEpoch: Object.hash(
+              _sessionId,
+              _sessionGeneration,
+              _closing,
+              _navigating,
+              _directFailureEpoch,
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
