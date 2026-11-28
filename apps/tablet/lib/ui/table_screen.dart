@@ -280,6 +280,19 @@ class _TableScreenState extends State<TableScreen>
                   );
                   final gap = drawerWidth * progress;
 
+                  // Share a single screen-space anchor between each control
+                  // and the matching life-surface cutout while full seats slide.
+                  final centerX = constraints.maxWidth / 2;
+                  final flankInset = translateFourSeats
+                      ? 54.0 * (1 - progress.clamp(0.0, 1.0))
+                      : 54.0;
+                  final diceX = centerX - gap / 2 - flankInset;
+                  final menuX = centerX + gap / 2;
+                  final dayNightX = menuX + 54;
+                  final halfShift = translateFourSeats
+                      ? math.max(0.0, (gap - _playerRiverWidth) / 2)
+                      : 0.0;
+
                   Widget seat(PlayerState player, {double opening = 0}) {
                     final turns = session.quarterTurnsFor(player);
                     final tokenLeft =
@@ -295,7 +308,9 @@ class _TableScreenState extends State<TableScreen>
                         (constraints.maxWidth -
                             (rowPlayers.length - 1) * _playerRiverWidth) /
                         rowPlayers.length;
-                    final seatLeft = rowIndex * (seatWidth + _playerRiverWidth);
+                    final seatLeft =
+                        rowIndex * (seatWidth + _playerRiverWidth) +
+                        (rowIndex == 0 ? -halfShift : halfShift);
                     // A cutout follows its real control across the opening.
                     // The opposite row must fill back in as that control leaves.
                     final sharedCenters = horizontalDrawer && !two
@@ -314,6 +329,16 @@ class _TableScreenState extends State<TableScreen>
                                     ((delta == -54) == (turns == 0)
                                         ? opening
                                         : 0),
+                              ),
+                          ]
+                        : translateFourSeats
+                        ? [
+                            for (final x in [diceX, menuX, dayNightX])
+                              Offset(
+                                turns == 0
+                                    ? x - seatLeft
+                                    : seatWidth - (x - seatLeft),
+                                -_playerRiverWidth / 2,
                               ),
                           ]
                         : <Offset>[];
@@ -426,7 +451,9 @@ class _TableScreenState extends State<TableScreen>
                             // horizontal seam. A vertical channel would cut through
                             // both 60% token lanes instead of their life rails.
                             final horizontalExtent = math.min(
-                              440.0,
+                              table.maxHeight > table.maxWidth
+                                  ? (table.maxHeight * .5).clamp(440.0, 600.0)
+                                  : 440.0,
                               // Even at minimum height, show one complete menu
                               // action below the attached header and handle clearance.
                               math.max(
@@ -437,23 +464,11 @@ class _TableScreenState extends State<TableScreen>
                             final opening = horizontalDrawer
                                 ? horizontalExtent * progress
                                 : gap;
-                            // The closed seats already have a river between
-                            // them. Only the portion of the opening beyond
-                            // it moves each half, keeping its inner edge
-                            // flush with the drawer without resizing any child.
-                            final halfShift = translateFourSeats
-                                ? math.max(
-                                    0.0,
-                                    (opening - _playerRiverWidth) / 2,
-                                  )
-                                : 0.0;
                             final notchScale = horizontalDrawer
                                 ? progress.clamp(0.0, 1.0)
                                 : translateFourSeats
                                 ? 0.0
                                 : 1.0;
-                            final leftWall = (table.maxWidth - gap) / 2;
-                            final rightWall = (table.maxWidth + gap) / 2;
                             final twoPlayerControls =
                                 _TwoPlayerControlsGeometry(
                                   Size(table.maxWidth, table.maxHeight),
@@ -649,7 +664,7 @@ class _TableScreenState extends State<TableScreen>
                                   key: const ValueKey('table-dice-layer'),
                                   left: horizontalDrawer
                                       ? twoPlayerControls.dice.dx - 22
-                                      : leftWall - 54 - 22,
+                                      : diceX - 22,
                                   top: horizontalDrawer
                                       ? twoPlayerControls.dice.dy - 22
                                       : table.maxHeight / 2 - 22,
@@ -667,7 +682,7 @@ class _TableScreenState extends State<TableScreen>
                                   key: const ValueKey('table-day-night-layer'),
                                   left: horizontalDrawer
                                       ? twoPlayerControls.dayNight.dx - 22
-                                      : rightWall + 54 - 22,
+                                      : dayNightX - 22,
                                   top: horizontalDrawer
                                       ? twoPlayerControls.dayNight.dy - 22
                                       : table.maxHeight / 2 - 22,
@@ -681,7 +696,7 @@ class _TableScreenState extends State<TableScreen>
                                   // in two seats, and the right wall in 3/4 seats.
                                   left: horizontalDrawer
                                       ? twoPlayerControls.menu.dx - 26
-                                      : rightWall - 26,
+                                      : menuX - 26,
                                   top: horizontalDrawer
                                       ? twoPlayerControls.menu.dy - 26
                                       : (table.maxHeight - 52) / 2,

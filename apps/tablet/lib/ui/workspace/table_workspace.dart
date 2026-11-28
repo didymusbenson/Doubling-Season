@@ -1124,6 +1124,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     required IndexedWidgetBuilder itemBuilder,
   }) => LayoutBuilder(
     builder: (context, constraints) => GameDrawerLayout(
+      contentWidth: gameDrawerContentWidth(constraints),
       body: Semantics(
         identifier: 'game-drawer-body-viewport',
         container: true,
@@ -1137,7 +1138,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
           itemBuilder: (context, index) => Align(
             alignment: Alignment.topCenter,
             child: SizedBox(
-              width: min(384.0, max(0.0, constraints.maxWidth - 64)),
+              width: gameDrawerContentWidth(constraints),
               child: Semantics(
                 identifier: 'game-drawer-list-row-$index',
                 container: true,

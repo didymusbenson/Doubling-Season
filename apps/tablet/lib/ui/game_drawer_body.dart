@@ -76,6 +76,14 @@ class GameDrawerLayout extends StatelessWidget {
   }
 }
 
+/// Horizontal trays have room for multiple columns; vertical channels stay
+/// at a comfortable reading width. The fixed gutters protect the handles.
+double gameDrawerContentWidth(BoxConstraints bounds, {double wideMax = 880}) =>
+    math.min(
+      math.max(0.0, bounds.maxWidth - 64),
+      bounds.maxWidth >= 640 ? wideMax : 384.0,
+    );
+
 /// Natural-size game content inside the moving drawer walls. The 32px side
 /// gutters clear both the 30px wall cutout and the overhanging Menu handle,
 /// including when a long page scrolls past the middle of the table.
@@ -97,19 +105,16 @@ class GameDrawerBody extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final attached = GameDrawerHeaderScope.of(context) != null;
-      final availableWidth = math.max(0.0, constraints.maxWidth - 64);
-      final contentWidth =
-          wideMaxContentWidth != null &&
-              constraints.maxWidth >= 650 &&
-              constraints.maxHeight <= 500
-          ? wideMaxContentWidth!
-          : 384.0;
+      final contentWidth = gameDrawerContentWidth(
+        constraints,
+        wideMax: wideMaxContentWidth ?? 880,
+      );
       final content = Align(
         alignment: attached || !centered
             ? Alignment.topCenter
             : Alignment.center,
         child: SizedBox(
-          width: math.min(contentWidth, availableWidth),
+          width: contentWidth,
           child: Semantics(
             identifier: 'game-drawer-body-content',
             container: true,

@@ -338,19 +338,27 @@ extension _GamePages on _TableWorkspaceState {
     ),
   );
 
-  Widget _gameGrid(List<Widget> children) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 590 ? 2 : 1;
-      final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
-      return Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (final child in children) SizedBox(width: width, child: child),
-        ],
+  Widget _gameGrid(List<Widget> children, {bool settings = false}) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final columns =
+              settings && _embedded && constraints.maxWidth >= 670 * scale
+              ? 3
+              : constraints.maxWidth >= 590 * scale
+              ? 2
+              : 1;
+          final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final child in children)
+                SizedBox(width: width, child: child),
+            ],
+          );
+        },
       );
-    },
-  );
 
   Widget _gameFieldAction(Widget field, Widget action) => Row(
     crossAxisAlignment: CrossAxisAlignment.center,
@@ -898,72 +906,85 @@ extension _GamePages on _TableWorkspaceState {
         : _list([for (var i = 0; i < archives.length; i++) row(context, i)]);
   }
 
+  Widget _stackSection(List<Widget> children) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
+
   Widget _boardWipesPage() => _list([
-    Row(
-      children: [
-        const Icon(Icons.groups_outlined),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'Everyone',
-            style: Theme.of(context).textTheme.titleMedium,
+    _gameGrid([
+      _stackSection([
+        Row(
+          children: [
+            const Icon(Icons.groups_outlined),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Everyone',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text('Select token types.'),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, bounds) {
+            const gap = 10.0;
+            final columns = bounds.maxWidth >= 280 ? 2 : 1;
+            final width = (bounds.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              key: const ValueKey('wipe-scope-everyone'),
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final entry in BoardService.wipeOptions.entries)
+                  SizedBox(width: width, child: _wipeOptionButton(entry)),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Match any selected type. All tokens also includes lands and emblems.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ]),
+      _stackSection([
+        const Text('Choose board wipe action:'),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('wipe-zero'),
+          onPressed: _working || _wipeSelections.isEmpty
+              ? null
+              : () => _applySelectedWipe(remove: false),
+          icon: const Icon(Icons.exposure_zero),
+          label: const Text('Set to 0'),
+        ),
+        const SizedBox(height: 4),
+        const Text('Keep the empty stacks, artwork and counters.'),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          key: const ValueKey('wipe-remove'),
+          onPressed: _working || _wipeSelections.isEmpty
+              ? null
+              : () => _applySelectedWipe(remove: true),
+          icon: const Icon(Icons.delete_outline),
+          label: Text(
+            _wipeSelections.contains('wipe_all')
+                ? 'Delete All'
+                : 'Delete selected',
           ),
         ),
-      ],
-    ),
-    const SizedBox(height: 8),
-    const Text('Select which tokens to wipe from every player.'),
-    const SizedBox(height: 16),
-    LayoutBuilder(
-      builder: (context, bounds) {
-        const gap = 10.0;
-        final columns = bounds.maxWidth >= 280 ? 2 : 1;
-        final width = (bounds.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          key: const ValueKey('wipe-scope-everyone'),
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final entry in BoardService.wipeOptions.entries)
-              SizedBox(width: width, child: _wipeOptionButton(entry)),
-          ],
-        );
-      },
-    ),
+        const SizedBox(height: 4),
+        const Text('Remove the selected token stacks from the board entirely.'),
+      ]),
+    ]),
     const SizedBox(height: 12),
     Text(
-      'Tokens matching any selected category are included. Type-based wipes keep emblems. All tokens includes lands and emblems.',
-      style: Theme.of(context).textTheme.bodySmall,
-    ),
-    const SizedBox(height: 20),
-    const Text('Choose board wipe action:'),
-    const SizedBox(height: 8),
-    OutlinedButton.icon(
-      key: const ValueKey('wipe-zero'),
-      onPressed: _working || _wipeSelections.isEmpty
-          ? null
-          : () => _applySelectedWipe(remove: false),
-      icon: const Icon(Icons.exposure_zero),
-      label: const Text('Set to 0'),
-    ),
-    const SizedBox(height: 4),
-    const Text('Keep the empty stacks, artwork and counters.'),
-    const SizedBox(height: 12),
-    FilledButton.icon(
-      key: const ValueKey('wipe-remove'),
-      onPressed: _working || _wipeSelections.isEmpty
-          ? null
-          : () => _applySelectedWipe(remove: true),
-      icon: const Icon(Icons.delete_outline),
-      label: Text(
-        _wipeSelections.contains('wipe_all') ? 'Delete All' : 'Delete selected',
-      ),
-    ),
-    const SizedBox(height: 4),
-    const Text('Remove the selected token stacks from the board entirely.'),
-    const SizedBox(height: 12),
-    Text(
-      'Utilities, life and player counters stay. Undo the whole wipe in History. Check protection and other card effects before applying a wipe.',
+      'Life, player counters and utilities stay. Check protection and other effects first. Undo in History.',
       style: Theme.of(context).textTheme.bodySmall,
     ),
   ], centered: true);
@@ -1153,41 +1174,44 @@ extension _GamePages on _TableWorkspaceState {
   }
 
   Widget _resetPage() => _list([
-    Text('Players', style: Theme.of(context).textTheme.titleSmall),
-    const SizedBox(height: 8),
-    LayoutBuilder(
-      builder: (context, bounds) {
-        // Keep every choice touchable in a narrow game drawer. Wide drawers
-        // retain a single row; compact ones wrap rather than shrinking targets.
-        final columns = bounds.maxWidth >= 5 * 44 + 4 * 8 ? 5 : 3;
-        final width = (bounds.maxWidth - (columns - 1) * 8) / columns;
-        return Wrap(
-          key: const ValueKey('reset-configuration'),
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final count in [2, 3, 4, 5, 6])
-              SizedBox(
-                width: width,
-                child: _setupChoice(
-                  '$count players',
-                  '$count',
-                  _resetCount == count,
-                  () => _update(() => _resetCount = count),
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-    const SizedBox(height: 20),
-    _startingLifeChoices(),
-    if (_resetCount == 3) ...[
-      const SizedBox(height: 20),
-      Text('Empty seat', style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 8),
-      _emptySeatChoices(),
-    ],
+    _gameGrid([
+      _stackSection([
+        Text('Players', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, bounds) {
+            // Keep every choice touchable in a narrow game drawer. Wide drawers
+            // retain a single row; compact ones wrap rather than shrinking targets.
+            final columns = bounds.maxWidth >= 5 * 44 + 4 * 8 ? 5 : 3;
+            final width = (bounds.maxWidth - (columns - 1) * 8) / columns;
+            return Wrap(
+              key: const ValueKey('reset-configuration'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final count in [2, 3, 4, 5, 6])
+                  SizedBox(
+                    width: width,
+                    child: _setupChoice(
+                      '$count players',
+                      '$count',
+                      _resetCount == count,
+                      () => _update(() => _resetCount = count),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (_resetCount == 3) ...[
+          const SizedBox(height: 20),
+          Text('Empty seat', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          _emptySeatChoices(),
+        ],
+      ]),
+      _startingLifeChoices(),
+    ]),
     const SizedBox(height: 20),
     const Text(
       'The current game is archived first. Player appearances and saved setups are preserved.',
@@ -1268,7 +1292,7 @@ extension _GamePages on _TableWorkspaceState {
               _section(
                 'Token catalog',
                 detail:
-                    '${catalog.tokens.length} definitions · database version ${catalog.version}. Catalog updates preserve current artwork and custom token selections.',
+                    '${catalog.tokens.length} definitions · database version ${catalog.version}. Updates keep artwork and custom selections.',
               ),
               _button(
                 'Check for catalog updates',
@@ -1313,7 +1337,7 @@ extension _GamePages on _TableWorkspaceState {
               _section(
                 'Player appearance reset',
                 detail:
-                    'This separate reset clears saved player names, colors and life artwork only. It does not delete the current game or setups.',
+                    'Reset names, colors and life artwork. Your game and setups stay.',
               ),
               _button(
                 'Reset saved seat appearance',
@@ -1365,7 +1389,7 @@ extension _GamePages on _TableWorkspaceState {
           ),
         ),
       ),
-    ]),
+    ], settings: true),
   ]);
 }
 

@@ -380,7 +380,13 @@ void main() {
     expect(hub.center.dy, closeTo(table.center.dy, .001));
     expect(dice.size, const Size(44, 44));
     expect(dayNight.size, const Size(44, 44));
-    expect(dice.right, lessThan(channel.left));
+    if (fullSeatTranslation) {
+      expect(dice.center.dx, lessThanOrEqualTo(channel.left + .001));
+      expect(dice.center.dx, greaterThanOrEqualTo(channel.left - 54.001));
+      expect(dice.center.dy, closeTo(table.center.dy, .001));
+    } else {
+      expect(dice.right, lessThan(channel.left));
+    }
     expect(dayNight.left - hub.right, greaterThan(0));
     expect(hub.overlaps(dice), isFalse);
     expect(hub.overlaps(dayNight), isFalse);
@@ -610,6 +616,19 @@ void main() {
             );
           }
           await capture(tester, '$seats-${size.width.toInt()}-open');
+          if (translates) {
+            final layer = tester.getRect(
+              find.byKey(const ValueKey('table-drawer-layer')),
+            );
+            expect(
+              tester.getCenter(find.byKey(const ValueKey('shared-dice'))).dx,
+              closeTo(layer.left, .001),
+            );
+            expect(
+              tester.getCenter(find.byKey(const ValueKey('shared-dice'))).dy,
+              closeTo(layer.center.dy, .001),
+            );
+          }
           final dismiss = find.byKey(ValueKey('${f.playerId}-dismiss-drawer'));
           if (translates) {
             final table = boundsFor('table-surface');

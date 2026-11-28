@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tripling_table/domain/table_state.dart';
@@ -25,6 +27,7 @@ void main() {
     double width = 440,
     double height = 700,
     double textScale = 1,
+    String? fontFamily,
     WorkspacePage page = WorkspacePage.tableHub,
   }) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -34,6 +37,7 @@ void main() {
     final drawer = GameDrawerController();
     await tester.pumpWidget(
       MaterialApp(
+        theme: fontFamily == null ? null : ThemeData(fontFamily: fontFamily),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -72,6 +76,86 @@ void main() {
       expect(bounds.left, greaterThanOrEqualTo(channel.left + 32 - .001));
       expect(bounds.right, lessThanOrEqualTo(channel.right - 32 + .001));
     }
+  }
+
+  setUpAll(() async {
+    final root = Platform.environment['FLUTTER_ROOT']!;
+    final file = File(
+      '$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+    );
+    await (FontLoader(
+      'DrawerTestRoboto',
+    )..addFont(file.readAsBytes().then(ByteData.sublistView))).load();
+  });
+
+  for (final width in [744.0, 1024.0]) {
+    testWidgets(
+      'portrait drawer uses its full width for controls and lists at $width',
+      (tester) async {
+        final f = TableFixture();
+        await f.initialize();
+        addTearDown(f.dispose);
+        await f.controller.resetGame(keepBoard: true);
+        final drawer = await mount(
+          tester,
+          f,
+          width: width,
+          height: 454,
+          fontFamily: 'DrawerTestRoboto',
+        );
+        for (final page in [
+          WorkspacePage.tableHub,
+          WorkspacePage.boardWipes,
+          WorkspacePage.settings,
+          WorkspacePage.reset,
+          WorkspacePage.dice,
+          WorkspacePage.support,
+          WorkspacePage.archives,
+        ]) {
+          await drawer.open(page);
+          await tester.pumpAndSettle();
+          final scroll = tester.state<ScrollableState>(
+            find.byType(Scrollable).first,
+          );
+          expect(
+            scroll.position.maxScrollExtent,
+            closeTo(0, .001),
+            reason: page.name,
+          );
+          expect(tester.takeException(), isNull, reason: page.name);
+          if (page == WorkspacePage.boardWipes) {
+            expect(
+              find.byKey(const ValueKey('wipe-remove')).hitTestable(),
+              findsOneWidget,
+            );
+            final scope = tester.getRect(
+              find.byKey(const ValueKey('wipe-scope-everyone')),
+            );
+            final remove = tester.getRect(
+              find.byKey(const ValueKey('wipe-remove')),
+            );
+            expect(scope.right, lessThan(remove.left));
+          }
+          if (page == WorkspacePage.reset) {
+            await tester.tap(named('3 players'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.widgetWithText(ChoiceChip, 'Custom'));
+            await tester.pumpAndSettle();
+            expect(
+              scroll.position.maxScrollExtent,
+              closeTo(0, .001),
+              reason: 'Three-seat custom setup should fit the portrait tray',
+            );
+          }
+          if (page == WorkspacePage.archives) {
+            expect(
+              tester.getSize(identified('game-drawer-list-row-0')).width,
+              greaterThan(600),
+            );
+          }
+        }
+      },
+    );
   }
 
   for (final width in [248.0, 300.0, 440.0]) {
