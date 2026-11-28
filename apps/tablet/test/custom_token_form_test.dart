@@ -144,8 +144,8 @@ void main() {
     field(tester, 'Name').controller.text = 'New token';
     field(tester, 'Power').controller.text = '*';
     field(tester, 'Toughness').controller.text = '1+*';
-    expect(field(tester, 'Power').numeric, isFalse);
-    expect(field(tester, 'Toughness').numeric, isFalse);
+    expect(field(tester, 'Power').numeric, isTrue);
+    expect(field(tester, 'Toughness').numeric, isTrue);
     expect(find.byIcon(ManaIcons.power), findsOneWidget);
     expect(find.byIcon(ManaIcons.toughness), findsOneWidget);
     await tap(tester, color('G'));
@@ -167,6 +167,83 @@ void main() {
     expect(fixture.repository.encoded, contains('*/1+*'));
     expect(find.text('Custom token saved.'), findsNothing);
     expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('card order and symbol-capable numeric keypad edit real stats', (
+    tester,
+  ) async {
+    await open(tester);
+    final power = find.byWidgetPredicate(
+      (w) => w is PlayerField && w.label == 'Power',
+    );
+    final name = find.byWidgetPredicate(
+      (w) => w is PlayerField && w.label == 'Name',
+    );
+    final abilities = find.byWidgetPredicate(
+      (w) => w is PlayerField && w.label == 'Abilities',
+    );
+    expect(tester.getRect(name).top, lessThan(tester.getRect(abilities).top));
+    expect(
+      tester.getRect(color('W')).bottom,
+      lessThan(tester.getRect(abilities).top),
+    );
+    expect(
+      tester.getRect(power).top,
+      greaterThanOrEqualTo(tester.getRect(abilities).bottom),
+    );
+    await tap(tester, power);
+    final pad = find.byKey(const ValueKey('player-number-pad'));
+    expect(pad, findsOneWidget);
+    Finder key(String n) =>
+        find.descendant(of: pad, matching: byControlLabel(n));
+    expect(
+      tester.getCenter(key('7')).dx,
+      closeTo(tester.getCenter(key('1')).dx, 1),
+    );
+    expect(
+      tester.getCenter(key('7')).dy,
+      lessThan(tester.getCenter(key('4')).dy),
+    );
+    expect(
+      tester.getCenter(key('4')).dy,
+      lessThan(tester.getCenter(key('1')).dy),
+    );
+    expect(
+      tester.getCenter(key('0')).dx,
+      closeTo(tester.getCenter(key('2')).dx, 1),
+    );
+    for (final value in ['1', '+', '*']) {
+      await tap(tester, key(value));
+    }
+    await tap(tester, find.text('Done'));
+    expect(field(tester, 'Power').controller.text, '1+*');
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('phone offers native number entry with variable stat shortcuts', (
+    tester,
+  ) async {
+    tester.view.display.size = const Size(390, 844);
+    tester.view.display.devicePixelRatio = 1;
+    addTearDown(tester.view.display.reset);
+    await open(tester, size: const Size(390, 844));
+    final power = find.byWidgetPredicate(
+      (w) => w is PlayerField && w.label == 'Power',
+    );
+    await tap(tester, power);
+    final input = find.descendant(of: power, matching: find.byType(TextField));
+    expect(
+      tester.widget<TextField>(input).keyboardType,
+      const TextInputType.numberWithOptions(signed: true),
+    );
+    expect(find.byKey(const ValueKey('player-number-pad')), findsNothing);
+    await tester.enterText(input, '1');
+    await tap(tester, find.widgetWithText(TextButton, '+'));
+    await tap(tester, find.widgetWithText(TextButton, '*'));
+    await tap(tester, find.byKey(const ValueKey('native-keyboard-done')));
+    expect(field(tester, 'Power').controller.text, '1+*');
     await close(tester);
   });
 

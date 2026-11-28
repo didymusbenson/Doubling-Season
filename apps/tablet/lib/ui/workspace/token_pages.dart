@@ -85,13 +85,7 @@ extension _TokenPages on _TableWorkspaceState {
                     padding: const EdgeInsets.only(bottom: 16),
                     child: ManaText(selected.abilities),
                   ),
-                _input(
-                  'create.quantity',
-                  'Quantity before modifiers',
-                  initial: '1',
-                  numeric: true,
-                ),
-                _creationQuantityShortcuts(quantity),
+                _tokenQuantityControl(quantity),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Create tapped'),
@@ -107,8 +101,19 @@ extension _TokenPages on _TableWorkspaceState {
                       max: 999999,
                     );
                     if (count == null) {
-                      return const Text(
-                        'Enter a quantity from 1 to 999999 to preview creation.',
+                      // Let a user clear the field to replace the count.
+                      // The create action still validates before mutating state.
+                      if (value.text.trim().isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Quantity must be 1–999999.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                       );
                     }
                     try {
@@ -446,7 +451,15 @@ extension _TokenPages on _TableWorkspaceState {
       selectedColor: Theme.of(context).colorScheme.onPrimaryContainer,
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
-        child: _art(artwork, width: 58, height: 64),
+        child: SizedBox(
+          width: 58,
+          height: 58,
+          child: TableArtwork(
+            url: artwork,
+            crop: true,
+            placeholder: const Icon(Icons.image_outlined),
+          ),
+        ),
       ),
       title: Text(
         '$name${pt.isEmpty ? '' : ' · $pt'}${note == null ? '' : ' ($note)'}',
@@ -468,72 +481,91 @@ extension _TokenPages on _TableWorkspaceState {
     colors: _field('custom.colors'),
     builder: (validation) => _list([
       _section('Custom token'),
-      _gameGrid([
-        validation.field('name', _input('custom.name', 'Name')),
-        validation.field(
-          'stats',
-          Row(
-            children: [
-              Expanded(
-                child: _input(
-                  'custom.power',
-                  'Power',
-                  prefixIcon: const Icon(ManaIcons.power),
-                ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _gameGrid([
+            validation.field('name', _input('custom.name', 'Name')),
+            validation.field(
+              'colors',
+              CustomTokenColorPicker(
+                controller: _field('custom.colors'),
+                enabled: !_working,
               ),
-              const SizedBox(width: 12),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (_field('custom.artwork').text.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: _art(
+                    _field('custom.artwork').text,
+                    width: 88,
+                    height: 88,
+                  ),
+                ),
+              ],
               Expanded(
-                child: _input(
-                  'custom.toughness',
-                  'Toughness',
-                  prefixIcon: const Icon(ManaIcons.toughness),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _button(
+                      'Choose artwork',
+                      () => _run(() async {
+                        final image = await _pickArtwork();
+                        if (image != null) {
+                          _field('custom.artwork').text = image;
+                        }
+                      }),
+                      icon: Icons.add_photo_alternate_outlined,
+                    ),
+                    if (_field('custom.artwork').text.isNotEmpty)
+                      _button(
+                        'Remove artwork',
+                        () => _update(() => _field('custom.artwork').clear()),
+                        icon: Icons.hide_image_outlined,
+                      ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-      ]),
-      _input('custom.type', 'Type', initial: 'Creature'),
-      validation.field(
-        'colors',
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: CustomTokenColorPicker(
-            controller: _field('custom.colors'),
-            enabled: !_working,
-          ),
-        ),
-      ),
-      _input('custom.abilities', 'Abilities', maxLines: 3),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (_field('custom.artwork').text.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: _art(_field('custom.artwork').text, width: 88, height: 88),
-            ),
-          ],
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _button(
-                  'Choose artwork',
-                  () => _run(() async {
-                    final image = await _pickArtwork();
-                    if (image != null) _field('custom.artwork').text = image;
-                  }),
-                  icon: Icons.add_photo_alternate_outlined,
+          _input('custom.type', 'Type', initial: 'Creature'),
+          _input('custom.abilities', 'Abilities', maxLines: 3),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: validation.field(
+                'stats',
+                Row(
+                  children: [
+                    for (final (label, icon) in [
+                      ('Power', ManaIcons.power),
+                      ('Toughness', ManaIcons.toughness),
+                    ]) ...[
+                      if (label == 'Toughness')
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6),
+                          child: Text('/'),
+                        ),
+                      Expanded(
+                        child: PlayerField(
+                          label: label,
+                          controller: _field('custom.${label.toLowerCase()}'),
+                          numeric: true,
+                          statSymbols: true,
+                          prefixIcon: Icon(icon),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                if (_field('custom.artwork').text.isNotEmpty)
-                  _button(
-                    'Remove artwork',
-                    () => _update(() => _field('custom.artwork').clear()),
-                    icon: Icons.hide_image_outlined,
-                  ),
-              ],
+              ),
             ),
           ),
         ],
@@ -610,6 +642,113 @@ extension _TokenPages on _TableWorkspaceState {
     _field('create.quantity', '1').text = '1';
     _createTapped = false;
   });
+
+  /// The middle of the count control is exact entry; the two endpoints are
+  /// independent full-height tap targets. Only one current value is displayed.
+  Widget _tokenQuantityControl(
+    TextEditingController quantity,
+  ) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: quantity,
+    builder: (context, value, _) {
+      final current = tryWholeNumber(value.text, min: 1, max: 999999);
+      final amount = current ?? 1;
+      void set(int n) => quantity.text = '$n';
+      final scheme = Theme.of(context).colorScheme;
+      Widget endpoint(bool increase) {
+        final label = increase
+            ? 'Increase creation quantity'
+            : 'Decrease creation quantity';
+        final action = _working || (increase ? amount >= 999999 : amount <= 1)
+            ? null
+            : () => set(amount + (increase ? 1 : -1));
+        return Semantics(
+          label: label,
+          value: value.text,
+          button: true,
+          enabled: action != null,
+          onTap: action,
+          child: ExcludeSemantics(
+            child: SizedBox(
+              width: 48,
+              height: 52,
+              child: InkWell(
+                onTap: action,
+                child: Icon(
+                  increase ? Icons.add : Icons.remove,
+                  color: action == null
+                      ? Theme.of(context).disabledColor
+                      : scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Quantity', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              // Ink paints the pill without restricting the rectangular hit targets.
+              Ink(
+                decoration: ShapeDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  shape: StadiumBorder(
+                    side: BorderSide(color: scheme.outlineVariant),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    endpoint(false),
+                    SizedBox(
+                      width: 108,
+                      child: PlayerField(
+                        controller: quantity,
+                        label: 'Quantity before modifiers',
+                        numeric: true,
+                        textAlign: TextAlign.center,
+                        textStyle: Theme.of(context).textTheme.titleLarge,
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                          suffixIcon: Icon(Icons.dialpad, size: 16),
+                          suffixIconConstraints: BoxConstraints.tightFor(
+                            width: 24,
+                          ),
+                        ),
+                      ),
+                    ),
+                    endpoint(true),
+                  ],
+                ),
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (var n = 1; n <= 5; n++)
+                    ChoiceChip(
+                      label: Text('$n'),
+                      selected: n == current,
+                      onSelected: _working ? null : (_) => set(n),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
 
   Widget _creationQuantityShortcuts(TextEditingController quantity) =>
       ValueListenableBuilder<TextEditingValue>(

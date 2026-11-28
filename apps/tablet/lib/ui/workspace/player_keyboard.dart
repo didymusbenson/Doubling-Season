@@ -299,6 +299,7 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
   TextEditingController? _controller;
   Future<bool> Function()? _onExit;
   bool _numeric = false;
+  bool _statSymbols = false;
   bool _multiline = false;
   bool _shift = false;
   bool _symbols = false;
@@ -339,6 +340,7 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
     bool multiline,
     Future<bool> Function()? onExit, [
     FocusNode? nativeFocus,
+    bool statSymbols = false,
   ]) async {
     if (!_editable) return false;
     if (_controller != controller && await _onExit?.call() == false) {
@@ -361,6 +363,7 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
       _onExit = onExit;
       _label = label;
       _numeric = numeric;
+      _statSymbols = statSymbols;
       _multiline = multiline;
       _activeNativeFocus = nativeFocus;
     });
@@ -930,37 +933,122 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
     );
   }
 
+  // Match a physical calculator: 7–9, 4–6, 1–3, then zero. The
+  // command columns never stretch this keypad across an entire iPad screen.
+  Widget _numberPad(double availableWidth) {
+    final width = availableWidth.clamp(222.5, 330.0);
+    final col = width / 5;
+    Widget digit(String value) => _key(value, width: col);
+    Widget command(
+      String label,
+      IconData icon,
+      VoidCallback run, {
+      bool delete = false,
+      bool selected = false,
+    }) => _key(
+      label,
+      width: col,
+      icon: icon,
+      semantics: label,
+      action: run,
+      backspace: delete,
+      selected: selected,
+    );
+    Widget blank() => SizedBox(width: col);
+    Widget row(List<Widget> keys) =>
+        Row(mainAxisSize: MainAxisSize.min, children: keys);
+    return Center(
+      key: const ValueKey('player-number-pad'),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row([
+              digit('7'),
+              digit('8'),
+              digit('9'),
+              command(
+                'Delete previous character',
+                PlayerKeyboardGlyphs.delete(context),
+                _delete,
+                delete: true,
+              ),
+              command(
+                'Extend selection',
+                PlayerKeyboardGlyphs.selection(context),
+                () => setState(() => _selecting = !_selecting),
+                selected: _selecting,
+              ),
+            ]),
+            row([
+              digit('4'),
+              digit('5'),
+              digit('6'),
+              command(
+                'Move cursor left',
+                PlayerKeyboardGlyphs.cursorLeft(context),
+                () => _move(false, extend: _selecting),
+              ),
+              command(
+                'Move cursor right',
+                PlayerKeyboardGlyphs.cursorRight(context),
+                () => _move(true, extend: _selecting),
+              ),
+            ]),
+            row([
+              digit('1'),
+              digit('2'),
+              digit('3'),
+              if (_statSymbols) digit('*') else blank(),
+              if (_statSymbols) digit('+') else blank(),
+            ]),
+            row([
+              _key(
+                '−',
+                width: col,
+                icon: PlayerKeyboardGlyphs.minus(context),
+                action: () => _replace('-'),
+              ),
+              digit('0'),
+              if (_statSymbols) digit('X') else digit('/'),
+              if (_multiline)
+                command(
+                  'Return',
+                  PlayerKeyboardGlyphs.returnKey(context),
+                  () => _replace('\n'),
+                )
+              else
+                blank(),
+              blank(),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _keyBank(double availableWidth) {
-    final rows = _numeric
-        ? ['12345', '67890']
-        : _symbols
+    if (_numeric) return _numberPad(availableWidth);
+    final rows = _symbols
         ? ['1234567890', '@#%&*()+-=', '.,!?/:;"\'']
         : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-    final width = math.max(availableWidth, _numeric ? 267.0 : 445.0);
-    final letterWidth = width / (_numeric ? 5 : 10);
+    final width = math.max(availableWidth, 445.0);
+    final letterWidth = width / 10;
     final commands = <Widget>[
-      if (!_numeric)
-        _key(
-          _symbols ? 'ABC' : '123',
-          width: 60,
-          action: () => setState(() => _symbols = !_symbols),
-        ),
-      if (!_numeric)
-        _key(
-          'Shift',
-          width: 44.5,
-          icon: PlayerKeyboardGlyphs.shift(context, selected: _shift),
-          semantics: 'Shift',
-          selected: _shift,
-          action: () => setState(() => _shift = !_shift),
-        ),
-      if (_numeric)
-        _key(
-          '−',
-          width: 44.5,
-          icon: PlayerKeyboardGlyphs.minus(context),
-          action: () => _replace('-'),
-        ),
+      _key(
+        _symbols ? 'ABC' : '123',
+        width: 60,
+        action: () => setState(() => _symbols = !_symbols),
+      ),
+      _key(
+        'Shift',
+        width: 44.5,
+        icon: PlayerKeyboardGlyphs.shift(context, selected: _shift),
+        semantics: 'Shift',
+        selected: _shift,
+        action: () => setState(() => _shift = !_shift),
+      ),
       _key(
         'Move cursor left',
         width: 44.5,
@@ -968,13 +1056,11 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
         semantics: 'Move cursor left',
         action: () => _move(false, extend: _selecting),
       ),
-      if (!_numeric)
-        _key(
-          'Space',
-          width: math.max(70, width - (_multiline ? 338 : 293)),
-          action: () => _replace(' '),
-        ),
-      if (_numeric) _key('/', width: 44.5, action: () => _replace('/')),
+      _key(
+        'Space',
+        width: math.max(70, width - (_multiline ? 338 : 293)),
+        action: () => _replace(' '),
+      ),
       if (_multiline)
         _key(
           'Return',
@@ -1028,7 +1114,7 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [if (!_numeric) _manaShortcuts(availableWidth), keys],
+      children: [_manaShortcuts(availableWidth), keys],
     );
   }
 
@@ -1242,6 +1328,20 @@ class _PlayerKeyboardHostState extends State<PlayerKeyboardHost>
                           ],
                         ),
                       )
+                    : _statSymbols
+                    ? Wrap(
+                        alignment: WrapAlignment.end,
+                        children: [
+                          for (final symbol in ['−', '+', '*', 'X'])
+                            TextButton(
+                              onPressed: _editable
+                                  ? () => _replace(symbol == '−' ? '-' : symbol)
+                                  : null,
+                              child: Text(symbol),
+                            ),
+                          done,
+                        ],
+                      )
                     : Align(alignment: Alignment.centerRight, child: done),
               ),
             ),
@@ -1450,6 +1550,7 @@ class _InputScope extends InheritedWidget {
     bool,
     Future<bool> Function()?, [
     FocusNode?,
+    bool,
   ])
   activate;
   final Future<void> Function([TextEditingController?]) finish;
@@ -1469,6 +1570,9 @@ class PlayerField extends StatefulWidget {
     required this.controller,
     required this.label,
     this.numeric = false,
+    this.statSymbols = false,
+    this.textAlign = TextAlign.start,
+    this.textStyle,
     this.maxLines = 1,
     this.helperText,
     this.errorText,
@@ -1479,6 +1583,9 @@ class PlayerField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
   final bool numeric;
+  final bool statSymbols;
+  final TextAlign textAlign;
+  final TextStyle? textStyle;
   final int maxLines;
   final String? helperText;
   final String? errorText;
@@ -1529,6 +1636,7 @@ class _PlayerFieldState extends State<PlayerField> {
             maxLines > 1,
             onExit,
             _nativeFocus,
+            widget.statSymbols,
           ) !=
           true) {
         return;
@@ -1550,6 +1658,8 @@ class _PlayerFieldState extends State<PlayerField> {
         enabled: input?.enabled ?? true,
         controller: controller,
         focusNode: _nativeFocus,
+        textAlign: widget.textAlign,
+        style: widget.textStyle,
         keyboardType: numeric
             ? const TextInputType.numberWithOptions(signed: true)
             : maxLines > 1
@@ -1611,6 +1721,8 @@ class _PlayerFieldState extends State<PlayerField> {
             readOnly: true,
             showCursor: true,
             keyboardType: TextInputType.none,
+            textAlign: widget.textAlign,
+            style: widget.textStyle,
             maxLines: maxLines,
             selectionControls: materialTextSelectionHandleControls,
             contextMenuBuilder: (_, state) {

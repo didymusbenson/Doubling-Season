@@ -281,6 +281,53 @@ void main() {
     }
   }
 
+  testWidgets('search tiles crop the source; detail keeps the full card', (
+    tester,
+  ) async {
+    await open(tester);
+    final detail = tester.widget<TableArtwork>(
+      find.byKey(const ValueKey('creation-token-artwork')),
+    );
+    expect(detail.crop, isFalse);
+    expect(detail.fit, BoxFit.contain);
+    await tester.tap(find.text('Back to search'));
+    await tester.pumpAndSettle();
+    final tile = find.widgetWithText(ListTile, 'Clue');
+    final thumb = tester.widget<TableArtwork>(
+      find.descendant(of: tile, matching: find.byType(TableArtwork)),
+    );
+    expect(thumb.url, detail.url);
+    expect(thumb.crop, isTrue);
+    expect(thumb.fit, BoxFit.cover);
+    await close(tester);
+  });
+
+  testWidgets(
+    'empty exact amount stays quiet, bad amount validates and never creates',
+    (tester) async {
+      await open(tester);
+      final controller = tester
+          .widget<PlayerField>(
+            find.byWidgetPredicate(
+              (w) => w is PlayerField && w.label == 'Quantity before modifiers',
+            ),
+          )
+          .controller;
+      controller.clear();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('to preview creation'), findsNothing);
+      expect(find.text('Quantity must be 1–999999.'), findsNothing);
+      controller.text = '1000000';
+      await tester.pumpAndSettle();
+      expect(find.text('Quantity must be 1–999999.'), findsOneWidget);
+      await tester.tap(find.text('Create tokens'));
+      await tester.pumpAndSettle();
+      expect(fixture.player.tokens, isEmpty);
+      expect(controller.text, '1');
+      await close(tester);
+    },
+  );
+
   testWidgets('keyboard opens and returns to compact form with draft intact', (
     tester,
   ) async {
