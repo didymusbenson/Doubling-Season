@@ -1890,6 +1890,28 @@ class BoardService {
     commandId: commandId,
     delta: delta,
   );
+
+  /// Set an absolute zero inside the serialized writer (not a subtraction
+  /// based on the last frame). Resolve after earlier steps and before later ones.
+  Future<void> resetProwess(
+    String playerId,
+    String id, {
+    required String commandId,
+    BoardScope? captured,
+  }) => _commit(
+    playerId,
+    'Reset prowess',
+    (s, p) {
+      final utility = _utility(p, id);
+      if (utility.kind != UtilityState.prowessKind) {
+        throw StateError('This utility is not Prowess.');
+      }
+      utility.value = 0;
+    },
+    commandId: commandId,
+    captured: captured,
+  );
+
   Future<void> toggleUtility(String playerId, String id) => _commit(
     playerId,
     'Toggle utility',

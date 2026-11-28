@@ -350,6 +350,13 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
                                   commandId: id,
                                 ),
                               ),
+                              onResetProwess: (id) => perform(
+                                () => widget.board.resetProwess(
+                                  p.id,
+                                  u.id,
+                                  commandId: id,
+                                ),
+                              ),
                               onToggle: () => perform(
                                 () => widget.board.toggleUtility(p.id, u.id),
                               ),

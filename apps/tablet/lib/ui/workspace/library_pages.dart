@@ -599,8 +599,28 @@ extension _LibraryPages on _TableWorkspaceState {
       field,
       _board.utilityValue(player.id, utility.id),
     );
-    Future<void> adjust(int delta) => _previewStep(
-      field,
+    Future<void> change(
+      int Function(int) transform,
+      Future<void> Function(String) write,
+    ) {
+      if (utility.kind != UtilityState.prowessKind) {
+        return _previewStep(field, transform, write);
+      }
+      final id = newEntityId();
+      final feedback = ProwessFeedback.of(c, player);
+      return _runDirect(
+        () => write(id),
+        preview: (id, field, transform),
+        onPreviewBegin: () => feedback.begin(
+          c.session,
+          id,
+          ProwessFeedback.field(player, utility),
+          transform,
+        ),
+      ).whenComplete(() => feedback.finish(id));
+    }
+
+    Future<void> adjust(int delta) => change(
       (n) => utility.valueAfterDelta(n, delta),
       (id) => _board.adjustUtility(player.id, utility.id, delta, commandId: id),
     );
@@ -715,6 +735,21 @@ extension _LibraryPages on _TableWorkspaceState {
                     : (amount) => adjust(amount),
               ),
             ),
+            if (utility.kind == UtilityState.prowessKind)
+              IconButton.filledTonal(
+                key: ValueKey('utility-reset-${utility.id}'),
+                tooltip: 'Reset prowess',
+                onPressed: () => change(
+                  (_) => 0,
+                  (id) => _board.resetProwess(
+                    player.id,
+                    utility.id,
+                    commandId: id,
+                    captured: scope,
+                  ),
+                ),
+                icon: const Icon(Icons.restart_alt),
+              ),
             if (utility.kind != 'storm_count' &&
                 utility.kind != UtilityState.speedKind)
               _utilityExactValue(utility, scope),

@@ -20,6 +20,7 @@ import 'player_tools_fab.dart';
 import 'half_stepper.dart';
 import 'life_tap_feedback.dart';
 import 'control_previews.dart';
+import 'prowess_feedback.dart';
 import 'board_reorder_feedback.dart';
 import 'gesture_total.dart';
 import 'table_mana_icons.dart';
@@ -1843,6 +1844,9 @@ class _PlayerSpaceState extends State<_PlayerSpace>
               () =>
                   widget.board.adjustUtility(p.id, u.id, delta, commandId: id),
             ),
+            onResetProwess: (id) => perform(
+              () => widget.board.resetProwess(p.id, u.id, commandId: id),
+            ),
             onToggle: () =>
                 perform(() => widget.board.toggleUtility(p.id, u.id)),
             onMana: (mana, delta, id) => perform(
@@ -2984,6 +2988,7 @@ class _UtilityRow extends StatefulWidget {
   final BoardService board;
   final VoidCallback onOpen, onToggle, onTempt;
   final Future<void> Function() onRemove;
+  final Future<void> Function(String) onResetProwess;
   final Future<void> Function(int, String) onChange;
   final Future<void> Function(String, int, String) onMana;
   const _UtilityRow({
@@ -2994,6 +2999,7 @@ class _UtilityRow extends StatefulWidget {
     required this.player,
     required this.board,
     required this.onRemove,
+    required this.onResetProwess,
     required this.onTempt,
     required this.onOpen,
     required this.onChange,
@@ -3027,9 +3033,19 @@ class _UtilityRowState extends State<_UtilityRow> {
         transform,
       ),
     );
+    final shared = widget.utility.kind == UtilityState.prowessKind
+        ? ProwessFeedback.of(widget.board.controller, widget.player)
+        : null;
+    shared?.begin(
+      widget.board.controller.session,
+      id,
+      ProwessFeedback.field(widget.player, widget.utility),
+      transform,
+    );
     try {
       await persist(id);
     } finally {
+      shared?.finish(id);
       if (mounted) setState(() => _previews.finish(id));
     }
   }
@@ -3100,8 +3116,19 @@ class _UtilityRowState extends State<_UtilityRow> {
         final narrowStorm =
             (utility.kind == 'storm_count' && constraints.maxWidth < 180) ||
             largeValue;
+        final prowess = utility.kind == UtilityState.prowessKind;
+        // Prowess has a short fixed title. Keep its reset and stepper on
+        // the same line in a mini landscape lane; wrap for text scaling.
         final narrowValue =
-            constraints.maxWidth < (hideCompactTitle ? 175 : 210);
+            constraints.maxWidth <
+            (prowess
+                ? 160 +
+                      (hideCompactTitle
+                          ? 20
+                          : MediaQuery.textScalerOf(context).scale(50))
+                : hideCompactTitle
+                ? 175
+                : 210);
         final stepperWidth = speed ? 126.0 : 90.0;
         final narrowToggle = toggle && constraints.maxWidth < 260;
         final toggleControl = Switch(
@@ -3233,6 +3260,22 @@ class _UtilityRowState extends State<_UtilityRow> {
                                 ),
                               ),
                             ),
+                            if (prowess)
+                              IconButton.filledTonal(
+                                key: ValueKey('utility-reset-${utility.id}'),
+                                tooltip: 'Reset prowess',
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 44,
+                                  height: 44,
+                                ),
+                                iconSize: 20,
+                                onPressed: () => _apply(
+                                  field,
+                                  (_) => 0,
+                                  widget.onResetProwess,
+                                ),
+                                icon: const Icon(Icons.restart_alt),
+                              ),
                             if (toggle && !narrowToggle)
                               toggleControl
                             else if (!mana &&
@@ -3386,6 +3429,7 @@ class _UtilityRowState extends State<_UtilityRow> {
                             board: board,
                             playerId: player.id,
                             utility: utility,
+                            onOpenDetails: onOpen,
                             valueControl: hasInlineAction && !actionOnly
                                 ? SizedBox(
                                     width: largeValue ? double.infinity : 90,

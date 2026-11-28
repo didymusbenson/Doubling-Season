@@ -11,6 +11,7 @@ import 'package:tripling_table/storage/table_repository.dart';
 class MemoryTableRepository extends TableRepository {
   String encoded;
   bool failSave = false;
+  Future<void>? saveGate;
 
   MemoryTableRepository(TabletState state)
     : encoded = jsonEncode(state.toJson());
@@ -21,6 +22,7 @@ class MemoryTableRepository extends TableRepository {
 
   @override
   Future<void> save(TabletState state) async {
+    if (saveGate != null) await saveGate;
     if (failSave) throw StateError('Simulated storage failure');
     validateTabletState(state);
     encoded = jsonEncode(state.toJson());

@@ -13,6 +13,7 @@ import '../domain/input_validation.dart';
 import '../features/board_service.dart';
 import 'table_artwork.dart';
 import 'half_stepper.dart';
+import 'prowess_feedback.dart';
 import 'player_input_mode.dart';
 import 'workspace/player_keyboard.dart';
 import 'workspace/table_workspace.dart';
@@ -328,11 +329,36 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     return false;
   }
 
-  String get _powerToughness =>
-      _drafts['pt'] ??
-      token.effectivePowerToughness(widget.player.prowessBonus);
+  Widget _powerToughnessField(Color color) {
+    final prowess = widget.player.utilities
+        .where((u) => u.kind == UtilityState.prowessKind)
+        .firstOrNull;
+    Widget badge(int bonus) {
+      final modified = token.hasModifiedStats(bonus);
+      return _field(
+        field: 'pt',
+        label: 'Base power and toughness',
+        value: token.pt,
+        numeric: true,
+        modifiedPt: modified,
+        child: _PowerToughness(
+          value: _drafts['pt'] ?? token.effectivePowerToughness(bonus),
+          modified: modified,
+          color: color,
+        ),
+      );
+    }
 
-  bool get _modifiedPt => token.hasModifiedStats(widget.player.prowessBonus);
+    if (prowess == null) return badge(0);
+    final previews = ProwessFeedback.of(widget.board.controller, widget.player);
+    final field = ProwessFeedback.field(widget.player, prowess);
+    return ListenableBuilder(
+      listenable: previews,
+      builder: (context, _) => badge(
+        previews.value(widget.board.controller.session, field, prowess.value),
+      ),
+    );
+  }
 
   // Readability belongs to the content, not a scrim across the token artwork.
   Widget _readable(Widget child, {Color? backgroundColor}) =>
@@ -353,6 +379,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     required Widget child,
     bool numeric = false,
     bool multiline = false,
+    bool modifiedPt = false,
   }) {
     final editing = _editing == field;
     Widget content = child;
@@ -441,7 +468,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
               // pop independently without revealing a larger dark base behind it.
               // A transparent no-art base keeps that animation's state mounted
               // when the first modifier is added or the last one is removed.
-              backgroundColor: field == 'pt' && !editing && _modifiedPt
+              backgroundColor: field == 'pt' && !editing && modifiedPt
                   ? Colors.orange.shade800
                   : field == 'pt' && token.artworkUrl == null
                   ? Colors.transparent
@@ -852,17 +879,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                     const SizedBox(width: 5),
                                     Flexible(
                                       flex: 0,
-                                      child: _field(
-                                        field: 'pt',
-                                        label: 'Base power and toughness',
-                                        value: token.pt,
-                                        numeric: true,
-                                        child: _PowerToughness(
-                                          value: _powerToughness,
-                                          modified: _modifiedPt,
-                                          color: color,
-                                        ),
-                                      ),
+                                      child: _powerToughnessField(color),
                                     ),
                                   ],
                                 ],

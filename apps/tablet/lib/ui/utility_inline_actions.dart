@@ -9,6 +9,7 @@ class UtilityInlineActions extends StatefulWidget {
   final BoardService board;
   final String playerId;
   final UtilityState utility;
+  final VoidCallback? onOpenDetails;
   final List<Widget> management;
   final Widget? valueControl;
   const UtilityInlineActions({
@@ -16,6 +17,7 @@ class UtilityInlineActions extends StatefulWidget {
     required this.board,
     required this.playerId,
     required this.utility,
+    this.onOpenDetails,
     this.management = const [],
     this.valueControl,
   });
@@ -38,31 +40,10 @@ class UtilityInlineActions extends StatefulWidget {
 class _UtilityInlineActionsState extends State<UtilityInlineActions> {
   bool _working = false;
   String? _message;
-  BoardScope? _selectionScope;
-  int? _selectionRevision;
-
-  void _chooseTarget() {
-    setState(() {
-      _message = null;
-      _selectionScope = widget.board.scope(widget.playerId);
-      _selectionRevision = widget.board.controller.session.revision;
-    });
-  }
-
-  Future<void> _resolve({
-    bool quick = false,
-    bool skip = false,
-    String? target,
-  }) async {
+  Future<void> _resolve({bool quick = false}) async {
     if (_working) return;
     final kind = widget.utility.kind;
-    final choosing = kind == 'brudiclad_telchor_engineer';
-    // Resolve direct activations against the live serialized board. A multi-step
-    // target choice instead pins its preview and fails safely after any revision.
-    final scope = choosing
-        ? _selectionScope
-        : widget.board.scope(widget.playerId);
-    final revision = choosing ? _selectionRevision : null;
+    final scope = widget.board.scope(widget.playerId);
     setState(() {
       _working = true;
       _message = null;
@@ -73,7 +54,6 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
       // any later gestures, and let the service use the live count at its turn.
       final canPreflight = !widget.board.controller.busy;
       if (canPreflight &&
-          !choosing &&
           kind != 'cathars_crusade' &&
           widget.board
               .utilityPreview(widget.playerId, widget.utility.id)
@@ -92,20 +72,10 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
         widget.playerId,
         widget.utility.id,
         quick: quick,
-        skip: skip,
-        targetTokenId: target,
         captured: scope,
-        expectedRevision: revision,
       );
-      if (mounted) setState(() => _selectionScope = null);
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _message = inputErrorMessage(error);
-          // Reopen deliberately to refresh a stale preview/target set.
-          _selectionScope = null;
-        });
-      }
+      if (mounted) setState(() => _message = inputErrorMessage(error));
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -124,8 +94,6 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
       if (widget.management.isEmpty) return const SizedBox.shrink();
       return Wrap(spacing: 4, children: widget.management);
     }
-    final choosing = _selectionScope != null;
-    final player = widget.board.controller.player(widget.playerId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -150,7 +118,7 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
               onPressed: _working
                   ? null
                   : kind == 'brudiclad_telchor_engineer'
-                  ? _chooseTarget
+                  ? widget.onOpenDetails
                   : () => _resolve(),
               child: Text(_working ? 'Working…' : label),
             );
@@ -192,59 +160,6 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
             );
           },
         ),
-        if (choosing) ...[
-          const Text(
-            'Choose a token to copy, or create the Myr without transforming.',
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 180),
-            child: SingleChildScrollView(
-              key: ValueKey('utility-targets-${widget.utility.id}'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final token in player.tokens.where(
-                    (t) => t.amount > 0 && !t.isEmblem,
-                  ))
-                    OutlinedButton(
-                      key: ValueKey(
-                        'utility-target-${widget.utility.id}-${token.id}',
-                      ),
-                      onPressed: _working
-                          ? null
-                          : () => _resolve(target: token.id),
-                      child: Text('Copy ${token.name} · ${token.pt}'),
-                    ),
-                  for (final result in widget.board.utilityPreview(
-                    widget.playerId,
-                    widget.utility.id,
-                  ))
-                    OutlinedButton(
-                      onPressed: _working
-                          ? null
-                          : () => _resolve(target: result.compositeId),
-                      child: Text('Copy ${result.name} (new token)'),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          OutlinedButton(
-            key: ValueKey('utility-skip-${widget.utility.id}'),
-            onPressed: _working ? null : () => _resolve(skip: true),
-            child: Semantics(
-              label: 'Create the Myr and skip transformation',
-              excludeSemantics: true,
-              child: const Text('Create Myr only'),
-            ),
-          ),
-          TextButton(
-            onPressed: _working
-                ? null
-                : () => setState(() => _selectionScope = null),
-            child: const Text('Cancel selection'),
-          ),
-        ],
         if (_message != null)
           Text(
             _message!,
