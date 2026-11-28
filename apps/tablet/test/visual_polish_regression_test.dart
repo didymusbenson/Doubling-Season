@@ -438,7 +438,8 @@ void main() {
                     ? 620
                     : scene.key == 'storm'
                     ? 560
-                    : scene.value == WorkspacePage.tokenSummary
+                    : scene.value == WorkspacePage.tokenSummary ||
+                          scene.value == WorkspacePage.player
                     ? 600
                     : 720,
                 localViewport.width - 32,
@@ -446,6 +447,7 @@ void main() {
             );
             if (combined ||
                 scene.key == 'token-create' ||
+                scene.value == WorkspacePage.player ||
                 scene.value == WorkspacePage.utilities) {
               expect(frameSize.height, greaterThanOrEqualTo(44));
               expect(
@@ -475,6 +477,82 @@ void main() {
               globalFrame.center.dy,
               closeTo((24 + size.height - 20) / 2, .01),
             );
+            if (scene.value == WorkspacePage.player) {
+              // The appearance, commander setup and edit-commanders audit
+              // scenes all open the same seat-local customization route.
+              // Its new content-sized frame should show every control at
+              // tablet sizes, with no cropping or overlap with dismissal.
+              final frame = tester.renderObject<RenderBox>(frameFinder);
+              Rect local(Finder target) {
+                final box = tester.renderObject<RenderBox>(target);
+                return MatrixUtils.transformRect(
+                  box.getTransformTo(frame),
+                  Offset.zero & box.size,
+                );
+              }
+
+              final title = find.byKey(
+                const ValueKey('player-appearance-title'),
+              );
+              expect(title.hitTestable(), findsOneWidget);
+              final partner = find.widgetWithText(
+                SwitchListTile,
+                'Has partner',
+              );
+              final track = find.widgetWithText(
+                SwitchListTile,
+                'Track Summoning Sickness',
+              );
+              final close = local(byControlLabel('Close workspace'));
+              expect(
+                local(title).center.dx,
+                closeTo(frame.size.width / 2, .01),
+              );
+              for (final target in [
+                find.byType(TextField),
+                partner,
+                track,
+                find.widgetWithText(OutlinedButton, 'Search token art'),
+                find.widgetWithText(OutlinedButton, 'Saved setups'),
+              ]) {
+                expect(target.hitTestable(), findsOneWidget);
+                final bounds = local(target);
+                expect(bounds.left, greaterThanOrEqualTo(0));
+                expect(bounds.top, greaterThanOrEqualTo(close.bottom));
+                expect(bounds.right, lessThanOrEqualTo(frame.size.width));
+                expect(bounds.bottom, lessThanOrEqualTo(frame.size.height));
+                expect(bounds.overlaps(close), isFalse);
+              }
+              expect(
+                frame.size.height -
+                    local(find.widgetWithText(Card, 'Seat options')).bottom,
+                inInclusiveRange(12, 26),
+                reason:
+                    'Content-sized appearance keeps the final panel inside the frame without a blank footer.',
+              );
+              if (scene.key == 'commander-setup' ||
+                  scene.key == 'edit-commanders') {
+                expect(f.controller.session.hasPartner(f.playerId), isFalse);
+                await tester.tap(partner);
+                await tester.pumpAndSettle();
+                expect(f.controller.session.hasPartner(f.playerId), isTrue);
+                expect(
+                  f.controller.session.hasPartner(
+                    f.controller.session.players[1].id,
+                  ),
+                  isTrue,
+                );
+                await tester.tap(partner);
+                await tester.pumpAndSettle();
+                expect(f.controller.session.hasPartner(f.playerId), isFalse);
+                expect(
+                  f.controller.session.hasPartner(
+                    f.controller.session.players[1].id,
+                  ),
+                  isTrue,
+                );
+              }
+            }
             if (scene.key == 'counters') {
               expect(find.byType(TextField), findsNothing);
               final grid = tester.renderObject<RenderBox>(
