@@ -302,10 +302,15 @@ void main() {
               findsOneWidget,
             );
             expect(tester.getSize(tokenLane).width, tokenWidth);
-            await tester.tap(menu);
-            await tester.pumpAndSettle();
-            final dismissal = find.byKey(ValueKey('${p.id}-dismiss-drawer'));
-            if (translates) {
+            // Full seats slide outside the clip in both portrait and wide
+            // landscape; their original render-box centers can be offscreen.
+            // Check actual visible tap targets for every seat and rotation.
+            for (final player in f.controller.session.players) {
+              await tester.tap(menu);
+              await tester.pumpAndSettle();
+              final dismissal = find.byKey(
+                ValueKey('${player.id}-dismiss-drawer'),
+              );
               final table = tester.getRect(
                 find.byKey(const ValueKey('table-surface')),
               );
@@ -313,15 +318,74 @@ void main() {
                   .getRect(dismissal)
                   .intersect(table);
               expect(visibleDismissal.width, greaterThanOrEqualTo(44));
+              expect(visibleDismissal.height, greaterThanOrEqualTo(44));
+              expect(
+                tester
+                    .hitTestOnBinding(visibleDismissal.center)
+                    .path
+                    .any(
+                      (entry) => entry.target == tester.renderObject(dismissal),
+                    ),
+                isTrue,
+                reason: 'The visible board, not the drawer, receives the tap.',
+              );
+              final playerLife = player.life;
+              final playerTokens = player.tokens
+                  .map((token) => token.amount)
+                  .toList();
+              final lifeSurface = find.byKey(
+                ValueKey('${player.id}-life-surface'),
+              );
+              expect(lifeSurface.hitTestable(), findsNothing);
+              final visibleLife = tester.getRect(lifeSurface).intersect(table);
+              final localView = find
+                  .byKey(ValueKey('${player.id}-utilities-tab'))
+                  .evaluate()
+                  .isNotEmpty;
+              if (localView) {
+                expect(visibleLife.height, greaterThanOrEqualTo(44));
+                expect(visibleLife.width, greaterThanOrEqualTo(44));
+                expect(
+                  tester
+                      .hitTestOnBinding(visibleLife.center)
+                      .path
+                      .any(
+                        (entry) =>
+                            entry.target == tester.renderObject(dismissal),
+                      ),
+                  isTrue,
+                  reason:
+                      'The local view life surface also dismisses the tray.',
+                );
+                await tester.tapAt(visibleLife.center);
+                await tester.pumpAndSettle();
+                expect(
+                  find.byKey(const ValueKey('table-drawer-layer')),
+                  findsNothing,
+                );
+                await tester.tap(menu);
+                await tester.pumpAndSettle();
+              }
               await tester.tapAt(visibleDismissal.center);
-            } else {
-              await tester.tap(dismissal);
+              await tester.pumpAndSettle();
+              expect(
+                find.byKey(const ValueKey('table-drawer-layer')),
+                findsNothing,
+              );
+              expect(f.controller.player(player.id).life, playerLife);
+              expect(
+                f.controller
+                    .player(player.id)
+                    .tokens
+                    .map((token) => token.amount),
+                playerTokens,
+                reason: 'Dismissing the tray cannot mutate tokens.',
+              );
+              expect(
+                find.byKey(ValueKey('${player.id}-life-surface')).hitTestable(),
+                findsOneWidget,
+              );
             }
-            await tester.pumpAndSettle();
-            expect(
-              find.byKey(const ValueKey('table-drawer-layer')),
-              findsNothing,
-            );
             expect(
               f.controller.player(p.id).life,
               life,
