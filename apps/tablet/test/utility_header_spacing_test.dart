@@ -183,6 +183,12 @@ void main() {
               Offset.zero,
               ancestor: rowBox,
             );
+            expect(
+              rowBox.size.width - surfaceOrigin.dx - surfaceBox.size.width,
+              closeTo(6, .1),
+              reason:
+                  '${utility.name} keeps the stepper on the trailing edge, even after wrapping.',
+            );
             if (rowBox.size.width - 16 >= 96 + 100 * scale) {
               expect(
                 surfaceOrigin.dy + surfaceBox.size.height / 2,

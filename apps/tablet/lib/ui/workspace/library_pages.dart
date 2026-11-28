@@ -585,7 +585,7 @@ extension _LibraryPages on _TableWorkspaceState {
     );
     Future<void> adjust(int delta) => _previewStep(
       field,
-      (n) => utility.previewDelta(n, delta),
+      (n) => utility.valueAfterDelta(n, delta),
       (id) => _board.adjustUtility(player.id, utility.id, delta, commandId: id),
     );
     final standalone = _board.isStandaloneUtilityKind(utility.kind);
@@ -903,6 +903,20 @@ extension _LibraryPages on _TableWorkspaceState {
     final key = 'utility.${utility.id}';
     final scope = _board.scope(player.id);
     final ring = RingService(c);
+    final field = 'utility:${player.id}:${utility.id}';
+    final count = _projected(field, utility.value);
+    final stage = count.clamp(0, 4);
+    Future<void> adjust(int delta) => _previewStep(
+      field,
+      (n) => (n + delta).clamp(0, RingService.maxTemptations),
+      (id) => ring.adjustCount(
+        player.id,
+        utility.id,
+        delta,
+        captured: scope,
+        commandId: id,
+      ),
+    );
     final bearer = _field('$key.ringBearer', RingService.bearer(utility));
     return Padding(
       key: const ValueKey('utility-detail-the_ring'),
@@ -914,7 +928,7 @@ extension _LibraryPages on _TableWorkspaceState {
           children: [
             _utilityInfo(utility, definition),
             Text(
-              'Stage ${RingService.stage(utility)}/4',
+              'Stage $stage/4',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
@@ -933,7 +947,7 @@ extension _LibraryPages on _TableWorkspaceState {
                             '${i + 1}. ${RingService.reminders[i]}',
                             style: TextStyle(
                               fontSize: 12,
-                              color: i < RingService.stage(utility)
+                              color: i < stage
                                   ? null
                                   : Theme.of(
                                       context,
@@ -952,39 +966,11 @@ extension _LibraryPages on _TableWorkspaceState {
                 width: 235,
                 child: _stepper(
                   'Total temptations',
-                  utility.value,
-                  () => _runDirect(
-                    () => ring.adjustCount(
-                      player.id,
-                      utility.id,
-                      -1,
-                      captured: scope,
-                    ),
-                  ),
-                  () => _runDirect(
-                    () => ring.adjustCount(
-                      player.id,
-                      utility.id,
-                      1,
-                      captured: scope,
-                    ),
-                  ),
-                  holdMinusStep: (amount) => _runDirect(
-                    () => ring.adjustCount(
-                      player.id,
-                      utility.id,
-                      -amount,
-                      captured: scope,
-                    ),
-                  ),
-                  holdPlusStep: (amount) => _runDirect(
-                    () => ring.adjustCount(
-                      player.id,
-                      utility.id,
-                      amount,
-                      captured: scope,
-                    ),
-                  ),
+                  count,
+                  () => adjust(-1),
+                  () => adjust(1),
+                  holdMinusStep: (amount) => adjust(-amount),
+                  holdPlusStep: adjust,
                   maximum: RingService.maxTemptations,
                 ),
               ),
@@ -1253,7 +1239,7 @@ extension _LibraryPages on _TableWorkspaceState {
   }
 
   Future<void> _adjustPresetModifier(String playerId, String kind, int delta) =>
-      _runDirect(() {
+      _previewStep('modifier:$playerId:$kind', (n) => max(0, n + delta), (id) {
         final sources = c
             .player(playerId)
             .rules
@@ -1262,19 +1248,27 @@ extension _LibraryPages on _TableWorkspaceState {
         // A legacy source may exceed today's authoring limit. Submit only the
         // requested delta; service validation may reject it, but must never
         // turn one decrement into a jump down to the upper limit.
-        return _board.setModifier(playerId, kind, max(0, count + delta));
+        return _board.setModifier(
+          playerId,
+          kind,
+          max(0, count + delta),
+          commandId: id,
+        );
       });
 
   Future<void> _adjustCustomModifier(
     String playerId,
     String sourceId,
     int delta,
-  ) => _runDirect(() {
+  ) => _previewStep('source:$playerId:$sourceId', (n) => max(0, n + delta), (
+    id,
+  ) {
     final source = c.player(playerId).rules.firstWhere((r) => r.id == sourceId);
     return _board.setSource(
       playerId,
       sourceId,
       count: max(0, source.count + delta),
+      commandId: id,
     );
   });
 
@@ -1304,7 +1298,10 @@ extension _LibraryPages on _TableWorkspaceState {
               for (final rule in player.rules) {
                 if (rule.definitionId == entry.key) source = rule;
               }
-              final count = source?.count ?? 0;
+              final count = _projected(
+                'modifier:${player.id}:${entry.key}',
+                source?.count ?? 0,
+              );
               return _stepper(
                 entry.value,
                 count,
@@ -1350,7 +1347,7 @@ extension _LibraryPages on _TableWorkspaceState {
                 ),
                 _stepper(
                   'Copies',
-                  source.count,
+                  _projected('source:${player.id}:${source.id}', source.count),
                   () => _adjustCustomModifier(player.id, source.id, -1),
                   () => _adjustCustomModifier(player.id, source.id, 1),
                   holdMinusStep: (amount) =>

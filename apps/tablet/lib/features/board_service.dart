@@ -1870,20 +1870,17 @@ class BoardService {
     (s, p) {
       final u = _utility(p, id);
       if (u.kind == 'life_total') {
-        p.life += delta;
+        p.life = u.valueAfterDelta(p.life, delta);
       } else if (u.kind == UtilityState.speedKind) {
-        u.value = (u.value + delta).clamp(
-          UtilityState.speedStart,
-          UtilityState.speedMax,
-        );
+        u.value = u.valueAfterDelta(u.value, delta);
       } else {
         final key = _boundCounter(u.kind);
         if (key != null) {
-          final next = max(0, (p.counters[key] ?? 0) + delta);
+          final next = u.valueAfterDelta(p.counters[key] ?? 0, delta);
           _quantity(next);
           p.counters[key] = next;
         } else {
-          final next = max(0, u.value + delta);
+          final next = u.valueAfterDelta(u.value, delta);
           _quantity(next);
           u.value = next;
         }
@@ -2166,6 +2163,7 @@ class BoardService {
     String definitionId,
     int count, {
     bool? global,
+    String? commandId,
   }) => _commit(playerId, 'Change modifier source', (s, p) {
     if (!modifierDefinitions.containsKey(definitionId)) {
       throw ArgumentError('Unknown modifier');
@@ -2194,13 +2192,14 @@ class BoardService {
     source.enabled = count > 0;
     source.revision++;
     if (global != null) source.global = global;
-  });
+  }, commandId: commandId);
   Future<void> setSource(
     String playerId,
     String sourceId, {
     bool? enabled,
     int? count,
     bool? global,
+    String? commandId,
   }) => _commit(playerId, 'Change modifier source', (s, p) {
     final source = p.rules.firstWhere(
       (r) => r.id == sourceId,
@@ -2219,7 +2218,7 @@ class BoardService {
     if (enabled != null) source.enabled = enabled;
     if (global != null) source.global = global;
     source.revision++;
-  });
+  }, commandId: commandId);
   Future<void> saveCustomRule(String playerId, Map<String, dynamic> rule) =>
       _commit(playerId, 'Save custom rule', (s, p) {
         final name = rule['name']?.toString().trim() ?? '';

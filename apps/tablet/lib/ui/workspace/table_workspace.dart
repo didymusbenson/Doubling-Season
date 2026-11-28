@@ -215,7 +215,6 @@ class _TableWorkspace extends StatefulWidget {
 class _TableWorkspaceState extends State<_TableWorkspace> {
   late WorkspacePage _page;
   Future<void> _directQueue = Future.value();
-  int _directPending = 0;
   // Presentation-only previews. Never mutate the durable controller snapshot:
   // exact receipts prevent double counting between publication and completion.
   final _previews = ControlPreviews();
@@ -682,7 +681,6 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
       return Future.value();
     }
     setState(() {
-      _directPending++;
       onPreviewBegin?.call();
       if (preview != null) {
         _previews.begin(c.session, preview.$1, preview.$2, preview.$3);
@@ -708,7 +706,6 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
       } finally {
         if (mounted) {
           setState(() {
-            _directPending--;
             onPreviewFinish?.call();
             if (preview != null) {
               _previews.finish(preview.$1);
@@ -1286,14 +1283,10 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
             value: valueLabel ?? '$value',
             decreaseLabel: 'Decrease $label',
             increaseLabel: 'Increase $label',
-            onDecrease:
-                _working ||
-                    (_directPending == 0 && minimum != null && value <= minimum)
+            onDecrease: _working || (minimum != null && value <= minimum)
                 ? null
                 : minus,
-            onIncrease:
-                _working ||
-                    (_directPending == 0 && maximum != null && value >= maximum)
+            onIncrease: _working || (maximum != null && value >= maximum)
                 ? null
                 : plus,
             onDecreaseHold: _working ? null : holdMinus,

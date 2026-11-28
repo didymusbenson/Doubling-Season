@@ -195,8 +195,8 @@ void main() {
       final beforeY = tester.getTopLeft(toggle('the_ring')).dy;
       await tap(tester, toggle('the_ring'));
       final ringId = f.player.utilities.last.id;
-      expect(tester.getTopLeft(toggle(ringId)).dy, beforeY);
-      expect(tester.widget<Switch>(toggle(ringId)).value, isTrue);
+      expect(tester.getTopLeft(toggle('the_ring')).dy, beforeY);
+      expect(tester.widget<Switch>(toggle('the_ring')).value, isTrue);
       await RingService(
         f.controller,
       ).tempt(f.playerId, ringId, bearer: 'Frodo');
@@ -211,11 +211,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       final before = f.player.utilities.last.toJson();
-      await tap(tester, toggle(ringId));
+      await tap(tester, toggle('the_ring'));
       expect(f.player.utilities.last.toJson(), {...before, 'visible': false});
       expect(f.board.isUtilityVisible(f.player.utilities.last), isFalse);
-      expect(tester.widget<Switch>(toggle(ringId)).value, isFalse);
-      await tap(tester, toggle(ringId));
+      expect(tester.widget<Switch>(toggle('the_ring')).value, isFalse);
+      await tap(tester, toggle('the_ring'));
       expect(f.player.utilities.last.toJson(), before);
       expect(f.controller.player(otherId).toJson(), other);
       final reopened = TableController(repository: f.repository);
@@ -288,8 +288,8 @@ void main() {
       expect(find.byKey(const ValueKey('utility-picker-search')), findsNothing);
 
       await tap(tester, find.byKey(const ValueKey('utility-back')));
-      expect(tester.widget<Switch>(toggle(ring.id)).value, isFalse);
-      await tap(tester, toggle(ring.id));
+      expect(tester.widget<Switch>(toggle('the_ring')).value, isFalse);
+      await tap(tester, toggle('the_ring'));
       expect(
         f.player.utilities.singleWhere((u) => u.id == ring.id).visible,
         isTrue,
@@ -360,7 +360,7 @@ void main() {
       for (final query in ['Krenko, Mob Boss', 'renamed', 'personal note']) {
         search(tester, query);
         await tester.pumpAndSettle();
-        expect(toggle(id), findsOneWidget);
+        expect(toggle('krenko_mob_boss'), findsOneWidget);
         expect(find.byType(Switch), findsOneWidget);
       }
       search(tester, ' no such utility ');
@@ -411,6 +411,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(byControlLabel('Close workspace'));
       await tester.pumpAndSettle();
+      // The earlier injected storage failure is acknowledged by the first
+      // close; explicitly finish the route before installing another fixture.
+      if (byControlLabel('Close workspace').evaluate().isNotEmpty) {
+        await tester.tap(byControlLabel('Close workspace'));
+        await tester.pumpAndSettle();
+      }
+      expect(byControlLabel('Close workspace'), findsNothing);
     },
   );
 
@@ -449,7 +456,7 @@ void main() {
       final storm = f.player.utilities.firstWhere(
         (u) => u.kind == 'storm_count',
       );
-      final target = toggle(storm.id);
+      final target = toggle('storm_count');
       await tap(tester, target);
       expect(
         f.player.utilities.firstWhere((u) => u.id == storm.id).visible,

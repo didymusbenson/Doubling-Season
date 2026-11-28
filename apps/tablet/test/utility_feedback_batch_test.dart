@@ -110,7 +110,7 @@ void main() {
           );
           expect(description.hitTestable(), findsOneWidget);
           final text = tester.widget<ManaText>(description);
-          expect(text.text, 'Nontoken goblins you control');
+          expect(text.text, 'Set the number of nontoken Goblins you control.');
           expect(text.maxLines, isNull);
           final row = find.byKey(ValueKey('swipe-utility-krenko-$id'));
           final dismissSemantics = find
@@ -151,7 +151,7 @@ void main() {
           expect(
             find
                 .text(
-                  'Nontoken Squirrels you control (including Squirrel Girl)',
+                  'Set the number of nontoken Squirrels you control, including Squirrel Girl.',
                 )
                 .hitTestable(),
             findsOneWidget,
@@ -239,7 +239,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(name).maxLines, isNull);
     final description = find.text(
-      'Nontoken Squirrels you control (including Squirrel Girl)',
+      'Set the number of nontoken Squirrels you control, including Squirrel Girl.',
     );
     await tester.ensureVisible(description);
     await tester.pumpAndSettle();

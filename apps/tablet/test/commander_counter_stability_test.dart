@@ -9,6 +9,7 @@ import 'package:tripling_table/domain/table_state.dart';
 import 'package:tripling_table/services/tablet_catalog.dart';
 import 'package:tripling_table/state/table_controller.dart';
 import 'package:tripling_table/ui/half_stepper.dart';
+import 'package:tripling_table/ui/workspace/player_keyboard.dart';
 import 'package:tripling_table/ui/table_theme.dart';
 import 'package:tripling_table/ui/workspace/table_workspace.dart';
 
@@ -38,7 +39,12 @@ void main() {
   late TabletCatalog catalog;
   late String playerId, sourceId;
 
-  Future<void> open(WidgetTester tester, Size size, int turns) async {
+  Future<void> open(
+    WidgetTester tester,
+    Size size,
+    int turns, {
+    WorkspacePage page = WorkspacePage.commanderDamage,
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -61,7 +67,7 @@ void main() {
                   controller,
                   catalog: catalog,
                   seatId: playerId,
-                  initialPage: WorkspacePage.commanderDamage,
+                  initialPage: page,
                   quarterTurns: turns,
                 ),
                 child: const Text('Open'),
@@ -148,6 +154,90 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets(
+    'new utility keeps the same live switch through a queued reversal and reload',
+    (tester) async {
+      await open(
+        tester,
+        const Size(1133, 744),
+        0,
+        page: WorkspacePage.utilities,
+      );
+      tester
+              .widget<PlayerField>(
+                find.byKey(const ValueKey('utility-picker-search')),
+              )
+              .controller
+              .text =
+          'the ring';
+      await tester.pump();
+      final toggle = find.byKey(const ValueKey('utility-toggle-the_ring'));
+      final original = tester.element(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(
+        controller
+            .player(playerId)
+            .utilities
+            .where((u) => u.kind == 'the_ring'),
+        isEmpty,
+      );
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      await release(tester, 0);
+      expect(identical(tester.element(toggle), original), isTrue);
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      expect(
+        controller
+            .player(playerId)
+            .utilities
+            .singleWhere((u) => u.kind == 'the_ring')
+            .visible,
+        isTrue,
+      );
+      await release(tester, 1);
+      expect(identical(tester.element(toggle), original), isTrue);
+      expect(
+        (await repository.open()).state.session
+            .player(playerId)
+            .utilities
+            .singleWhere((u) => u.kind == 'the_ring')
+            .visible,
+        isFalse,
+      );
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'initiative flips immediately and Customize returns to the rotated recipient',
+    (tester) async {
+      await open(tester, const Size(1133, 744), 2);
+      await tester.tap(byControlLabel('Initiative, Off'));
+      await tester.pump();
+      expect(byControlLabel('Initiative, On'), findsOneWidget);
+      await tester.tap(byControlLabel('Initiative, On'));
+      await tester.pump();
+      expect(byControlLabel('Initiative, Off'), findsOneWidget);
+      await release(tester, 0);
+      expect(byControlLabel('Initiative, Off'), findsOneWidget);
+      await release(tester, 1);
+      await tester.tap(
+        find.byKey(const ValueKey('commander-customize-player')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Player name'), findsWidgets);
+      await tester.tap(byControlLabel('Back'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· 40 life'), findsOneWidget);
+      await close(tester);
+    },
+  );
+
   for (final layout in [
     (const Size(390, 844), 0),
     (const Size(1133, 744), 0),
@@ -166,6 +256,19 @@ void main() {
         await tester.tap(find.byKey(ValueKey('commander-increase-$sourceId')));
         await tester.pump();
         expect(repository.waits, hasLength(1));
+        expect(controller.player(playerId).life, 40);
+        expect(find.textContaining('· 39 life'), findsOneWidget);
+        expect(
+          tester
+              .widget<HalfStepper>(
+                find.descendant(
+                  of: find.byKey(ValueKey('commander-tracker-$sourceId')),
+                  matching: find.byType(HalfStepper),
+                ),
+              )
+              .value,
+          '1',
+        );
         for (final elapsed in [16, 80, 300]) {
           await tester.pump(Duration(milliseconds: elapsed));
           for (final name in ['energy', 'poison', 'experience', 'radiation']) {
@@ -200,11 +303,14 @@ void main() {
         await open(tester, layout.$1, layout.$2);
         await tester.tap(byControlLabel('Increase energy'));
         await tester.pump();
+        expect(counter(tester, 'energy').value, '1');
         expect(counter(tester, 'energy').onDecrease, isNotNull);
         expect(counter(tester, 'poison').onDecrease, isNull);
         await tester.tap(byControlLabel('Decrease energy'));
         await tester.pump();
+        expect(counter(tester, 'energy').value, '0');
         await release(tester, 0);
+        expect(counter(tester, 'energy').value, '0');
         expect(controller.player(playerId).counters['energy'], 1);
         await release(tester, 1);
         await tester.pumpAndSettle();
@@ -226,7 +332,11 @@ void main() {
         await tester.pump();
         await tester.tap(byControlLabel('Increase poison'));
         await tester.pump();
+        expect(counter(tester, 'energy').value, '1');
+        expect(counter(tester, 'poison').value, '1');
         await release(tester, 0, fail: true);
+        expect(counter(tester, 'energy').value, '0');
+        expect(counter(tester, 'poison').value, '1');
         expect(counter(tester, 'energy').onDecrease, isNull);
         expect(counter(tester, 'poison').onDecrease, isNotNull);
         expect(counter(tester, 'radiation').onDecrease, isNull);

@@ -3028,7 +3028,7 @@ class _UtilityRowState extends State<_UtilityRow> {
     final field = 'utility:${player.id}:${utility.id}';
     Future<void> onChange(int delta) => _apply(
       field,
-      (n) => utility.previewDelta(n, delta),
+      (n) => utility.valueAfterDelta(n, delta),
       (id) => widget.onChange(delta, id),
     );
     Future<void> onMana(String type, int delta) => _apply(

@@ -128,6 +128,8 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<HalfStepper>(boardStepper).onDecrease, isNull);
+    expect(find.byKey(ValueKey('utility-description-$id')), findsNothing);
+    final zeroWidth = tester.getSize(surface).width;
     for (var i = 0; i < 4; i++) {
       final increase = byControlLabel('Increase Speed');
       await tester.ensureVisible(increase);
@@ -139,6 +141,7 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<HalfStepper>(boardStepper).onIncrease, isNull);
+    expect(tester.getSize(surface).width, zeroWidth);
     expect(
       tester
           .widget<Semantics>(byControlLabel('Decrease Speed'))

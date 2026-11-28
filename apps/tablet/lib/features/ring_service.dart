@@ -57,9 +57,17 @@ class RingService {
     String utilityId,
     int delta, {
     BoardScope? captured,
-  }) => _change(playerId, utilityId, 'Correct The Ring', (utility) {
-    utility.value = (utility.value + delta).clamp(0, maxTemptations);
-  }, captured: captured);
+    String? commandId,
+  }) => _change(
+    playerId,
+    utilityId,
+    'Correct The Ring',
+    (utility) {
+      utility.value = (utility.value + delta).clamp(0, maxTemptations);
+    },
+    captured: captured,
+    commandId: commandId,
+  );
 
   Future<void> setBearer(
     String playerId,
@@ -102,6 +110,7 @@ class RingService {
     String label,
     void Function(UtilityState) mutate, {
     BoardScope? captured,
+    String? commandId,
   }) async {
     final player = controller.player(playerId);
     final scope =
@@ -115,6 +124,7 @@ class RingService {
     final ok = await controller.commit(
       label,
       playerId: playerId,
+      commandId: commandId,
       expectedSessionId: scope.sessionId,
       expectedGeneration: scope.generation,
       expectedPlayerGeneration: scope.playerGeneration,

@@ -50,7 +50,7 @@ extension _ManaPoolPanel on _TableWorkspaceState {
             (bounds.maxHeight - footerHeight - rows * gap) / rows;
         final mainHeight = (availableTileHeight - actions - tileBorder).clamp(
           tap,
-          98.0,
+          104.0,
         );
         final denseFooter = bounds.maxWidth < textScale.scale(310);
         final empty = OutlinedButton(

@@ -628,7 +628,7 @@ class UtilityState {
     return null;
   }
 
-  int previewDelta(int n, int delta) => kind == 'speed'
+  int valueAfterDelta(int n, int delta) => kind == speedKind
       ? (n + delta).clamp(speedStart, speedMax)
       : kind == 'life_total'
       ? n + delta
@@ -650,7 +650,7 @@ class UtilityState {
     ) =>
       'Set the number of nontoken Squirrels you control, including Squirrel Girl.',
     ('cathars_crusade', 'Creature ETB triggers') =>
-      'Set the number of creature enters triggers to resolve.',
+      'Set the number of pending creature-entry triggers.',
     _ => original,
   };
   String get displayedDescription =>
