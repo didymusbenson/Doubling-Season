@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../domain/table_state.dart';
@@ -197,10 +198,27 @@ class TableRepository {
     }
   }
 
+  /// The controller's publish boundary. The built-in writer validates the
+  /// complete snapshot while encoding on its worker isolate; there is no need
+  /// to validate it once more on the UI isolate. A subclass may override save
+  /// entirely (e.g. an in-memory or fault-injecting repository), so retain the
+  /// controller's original validation contract for every such writer.
+  Future<void> saveChecked(TabletState state) async {
+    if (runtimeType != TableRepository) validateTabletState(state);
+    await save(state);
+  }
+
   Future<void> save(TabletState state) async {
     final box = _box;
     if (box == null) throw StateError('Storage is not open.');
-    final encoded = encodeGeneration(state, sequence: _sequence + 1);
+    // Encoding, validating the full historical ledger and hashing its bytes
+    // are CPU work. On native Flutter compute runs on another isolate, so
+    // pointer dispatch and preview paints aren't blocked by a lengthy game.
+    // The controller still awaits this same serialized, flushed generation.
+    final encoded = await compute(_encodeSaveGeneration, (
+      state: state,
+      sequence: _sequence + 1,
+    ), debugLabel: 'table-save-codec');
     final old = _lastGood;
     if (old != null) {
       final backup = _backup;
@@ -239,7 +257,7 @@ class TableRepository {
     if (sequence < 1 || sequence >= 0x1fffffffffffff) {
       throw const FormatException('Invalid save sequence.');
     }
-    validateTabletState(state);
+    _validateTabletStructure(state);
     final payload = jsonEncode(state.toJson());
     return jsonEncode({
       'format': 'tripling-season-tablet',
@@ -361,7 +379,16 @@ class TableRepository {
   Future<void> flush() async => _box?.flush();
 }
 
+String _encodeSaveGeneration(({TabletState state, int sequence}) request) =>
+    TableRepository.encodeGeneration(request.state, sequence: request.sequence);
+
 void validateTabletState(TabletState state) {
+  _validateTabletStructure(state);
+  // Keep the full JSON-safety check for callers including custom repositories.
+  jsonEncode(state.toJson());
+}
+
+void _validateTabletStructure(TabletState state) {
   void require(bool condition, String reason) {
     if (!condition) throw FormatException(reason);
   }
@@ -576,6 +603,4 @@ void validateTabletState(TabletState state) {
   for (final archive in state.archives) {
     session(archive.session);
   }
-  // Also proves all extension payloads are JSON-safe before any persistent write.
-  jsonEncode(state.toJson());
 }

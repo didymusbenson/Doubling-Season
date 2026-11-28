@@ -6,8 +6,56 @@ String newEntityId() => const Uuid().v4();
 
 Map<String, dynamic> jsonMap(dynamic value) =>
     Map<String, dynamic>.from(value as Map);
+
+/// Detach JSON data without materializing and parsing a large intermediate
+/// string. History inverses can contain entire token lists; doing a JSON round
+/// trip for every tap substantially grows the main-isolate workload as a game
+/// and its archives accumulate. Keep the original codec as a compatibility
+/// fallback for extension objects, invalid numbers, keys and cyclic inputs.
 Map<String, dynamic> cloneJson(Map<String, dynamic> value) =>
-    jsonMap(jsonDecode(jsonEncode(value)));
+    cloneJsonValue(value) as Map<String, dynamic>;
+
+dynamic cloneJsonValue(dynamic value) {
+  try {
+    return _cloneJsonTree(value, Set<Object>.identity());
+  } on _NeedsJsonCodec {
+    return jsonDecode(jsonEncode(value));
+  }
+}
+
+class _NeedsJsonCodec implements Exception {
+  const _NeedsJsonCodec();
+}
+
+dynamic _cloneJsonTree(dynamic value, Set<Object> ancestors) {
+  if (value == null ||
+      value is bool ||
+      value is int ||
+      value is String ||
+      (value is double && value.isFinite)) {
+    return value;
+  }
+  if (value is Map || value is List) {
+    if (!ancestors.add(value)) throw const _NeedsJsonCodec();
+    try {
+      if (value is List) {
+        return <dynamic>[
+          for (final child in value) _cloneJsonTree(child, ancestors),
+        ];
+      }
+      if (value is Map<String, dynamic>) {
+        return <String, dynamic>{
+          for (final entry in value.entries)
+            entry.key: _cloneJsonTree(entry.value, ancestors),
+        };
+      }
+    } finally {
+      ancestors.remove(value);
+    }
+  }
+  throw const _NeedsJsonCodec();
+}
+
 Map<String, int> _ints(dynamic value) => (value as Map? ?? {}).map(
   (key, value) => MapEntry(key as String, value as int),
 );
@@ -97,7 +145,15 @@ class TabletState {
     'settings': settings,
     'library': library,
   };
-  TabletState copy() => TabletState.fromJson(cloneJson(toJson()));
+  TabletState copy() => TabletState(
+    schemaVersion: schemaVersion,
+    profiles: profiles.map((profile) => profile.copy()).toList(),
+    session: session.copy(),
+    archives: archives.map((archive) => archive.copy()).toList(),
+    decks: decks.map(cloneJson).toList(),
+    settings: cloneJson(settings),
+    library: cloneJson(library),
+  );
 }
 
 class SeatProfile {
@@ -254,7 +310,20 @@ class GameSession {
     'completedCommandIds': completedCommandIds,
     'profileUndoProtectedThroughRevision': profileUndoProtectedThroughRevision,
   };
-  GameSession copy() => GameSession.fromJson(cloneJson(toJson()));
+  GameSession copy() => GameSession(
+    id: id,
+    generation: generation,
+    revision: revision,
+    startingLife: startingLife,
+    startedAt: startedAt,
+    players: players.map((player) => player.copy()).toList(),
+    commanders: commanders.map((source) => source.copy()).toList(),
+    monarchPlayerId: monarchPlayerId,
+    dayNight: dayNight,
+    history: history.map((entry) => entry.copy()).toList(),
+    completedCommandIds: List.of(completedCommandIds),
+    profileUndoProtectedThroughRevision: profileUndoProtectedThroughRevision,
+  );
 }
 
 class PlayerState {
@@ -766,6 +835,13 @@ class HistoryChange {
     this.beforeExists = true,
     this.afterExists = true,
   });
+  HistoryChange copy() => HistoryChange(
+    path: List.of(path),
+    before: cloneJsonValue(before),
+    after: cloneJsonValue(after),
+    beforeExists: beforeExists,
+    afterExists: afterExists,
+  );
   factory HistoryChange.fromJson(Map<String, dynamic> json) => HistoryChange(
     path: List<dynamic>.from(json['path'] as List),
     before: json['before'],
@@ -799,6 +875,16 @@ class HistoryCommand {
     required this.changes,
     List<TokenQuantityChange>? tokenChanges,
   }) : tokenChanges = tokenChanges ?? [];
+  HistoryCommand copy() => HistoryCommand(
+    id: id,
+    label: label,
+    at: at,
+    revision: revision,
+    delta: delta,
+    changes: changes.map((change) => change.copy()).toList(),
+    // TokenQuantityChange contains only immutable primitive fields.
+    tokenChanges: List.of(tokenChanges),
+  );
   factory HistoryCommand.fromJson(Map<String, dynamic> json) => HistoryCommand(
     id: json['id'] as String,
     label: json['label'] as String,
@@ -914,6 +1000,19 @@ class HistoryEntry {
     return label;
   }
 
+  HistoryEntry copy() => HistoryEntry(
+    id: id,
+    label: label,
+    playerId: playerId,
+    playerLabel: playerLabel,
+    groupKey: groupKey,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    affectedPlayerIds: List.of(affectedPlayerIds),
+    commands: commands.map((command) => command.copy()).toList(),
+    undone: undone,
+    undoNote: undoNote,
+  );
   factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
     id: json['id'] as String,
     label: json['label'] as String,
@@ -969,5 +1068,11 @@ class GameArchive {
     'session': session.toJson(),
     'playerLabels': playerLabels,
   };
-  GameArchive copy() => GameArchive.fromJson(cloneJson(toJson()));
+  GameArchive copy() => GameArchive(
+    id: id,
+    label: label,
+    savedAt: savedAt,
+    session: session.copy(),
+    playerLabels: Map.of(playerLabels),
+  );
 }

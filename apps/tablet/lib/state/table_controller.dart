@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
@@ -245,8 +244,7 @@ class TableController extends ChangeNotifier {
   }
 
   Future<void> _publish(TabletState draft) async {
-    validateTabletState(draft);
-    await _repository.save(draft);
+    await _repository.saveChecked(draft);
     _state = draft;
   }
 
@@ -381,11 +379,13 @@ class TableController extends ChangeNotifier {
     TabletState state, {
     bool includeProfiles = false,
   }) {
-    final game = cloneJson(state.session.toJson(includeHistory: false))
-      ..remove('revision')
-      ..remove('generation')
-      ..remove('profileUndoProtectedThroughRevision')
-      ..remove('completedCommandIds');
+    final game = cloneJson(
+      state.session.toJson(includeHistory: false)
+        ..remove('revision')
+        ..remove('generation')
+        ..remove('profileUndoProtectedThroughRevision')
+        ..remove('completedCommandIds'),
+    );
     // Epochs invalidate delayed work and must never rewind with gameplay undo.
     for (final player in game['players'] as List) {
       (player as Map).remove('generation');
@@ -1093,8 +1093,7 @@ int? _listIndex(List<dynamic> list, dynamic key) {
   return null;
 }
 
-dynamic _jsonValueCopy(dynamic value) =>
-    value == null ? null : jsonDecode(jsonEncode(value));
+dynamic _jsonValueCopy(dynamic value) => cloneJsonValue(value);
 
 /// Known user-correctable guard, never a global persistence error.
 class _PartnerToggleBlocked implements Exception {
