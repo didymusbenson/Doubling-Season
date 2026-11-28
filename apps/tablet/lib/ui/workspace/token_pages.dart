@@ -705,6 +705,7 @@ extension _TokenPages on _TableWorkspaceState {
             children: [
               // Ink paints the pill without restricting the rectangular hit targets.
               Ink(
+                key: const ValueKey('creation-quantity-control'),
                 decoration: ShapeDecoration(
                   color: scheme.surfaceContainerHighest,
                   shape: StadiumBorder(

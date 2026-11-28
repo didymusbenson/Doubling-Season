@@ -667,15 +667,28 @@ void main() {
                 }
                 chipBounds.add(bounds);
               }
-              final create = parent.globalToLocal(
-                tester.getTopLeft(
-                  find.widgetWithText(FilledButton, 'Create tokens'),
-                ),
+              Rect localBounds(Finder target) {
+                final box = tester.renderObject<RenderBox>(target);
+                return MatrixUtils.transformRect(
+                  box.getTransformTo(parent),
+                  Offset.zero & box.size,
+                );
+              }
+
+              final create = localBounds(
+                find.widgetWithText(FilledButton, 'Create tokens'),
               );
-              final quantity = parent.globalToLocal(
-                tester.getTopLeft(find.byType(TextField).first),
+              // The quantity field now lives BETWEEN two 48px endpoint
+              // buttons. Align the Create button with the complete control,
+              // not the embedded editable digits. Measure in the seat's
+              // local coordinates so upside-down seats share the same rule.
+              final quantity = localBounds(
+                find.byKey(const ValueKey('creation-quantity-control')),
               );
-              expect(create.dx, closeTo(quantity.dx, .01));
+              final digits = localBounds(find.byType(TextField).first);
+              expect(create.left, closeTo(quantity.left, .01));
+              expect(digits.left - quantity.left, greaterThanOrEqualTo(48));
+              expect(quantity.right - digits.right, greaterThanOrEqualTo(48));
             }
             if (scene.key == 'token-art-many') {
               await reveal(tester, find.text('Preview image URL'));
