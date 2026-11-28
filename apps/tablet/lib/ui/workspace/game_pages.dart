@@ -4,32 +4,75 @@ extension _GamePages on _TableWorkspaceState {
   Widget _playerPage() {
     final player = p;
     if (player == null) return _list([const Text('Select a player first.')]);
-    return _list([
-      ..._playerAppearanceContent(player),
-      const SizedBox(height: 16),
-      _button(
-        'Saved setups',
-        () => _go(WorkspacePage.presets),
-        icon: Icons.save_outlined,
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Track Summoning Sickness'),
-        value: player.summoningSicknessEnabled,
-        onChanged: _working
-            ? null
-            : (value) => _run(
-                () => c.updateState(
-                  'Summoning sickness setting',
-                  (state) =>
-                      state.session.player(player.id).summoningSicknessEnabled =
-                          value,
-                  recordHistory: true,
+    final options = _gamePanel('Seat options', [
+      _seatColumns([
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Track Summoning Sickness'),
+          value: player.summoningSicknessEnabled,
+          onChanged: _working
+              ? null
+              : (value) => _run(
+                  () => c.updateState(
+                    'Summoning sickness setting',
+                    (state) =>
+                        state.session
+                                .player(player.id)
+                                .summoningSicknessEnabled =
+                            value,
+                    recordHistory: true,
+                  ),
                 ),
-              ),
-      ),
-    ], controller: _playerScroll);
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _button(
+            'Saved setups',
+            () => _go(WorkspacePage.presets),
+            icon: Icons.save_outlined,
+          ),
+        ),
+      ], center: true),
+    ]);
+    return _list(
+      [
+        ..._playerAppearanceContent(player),
+        const SizedBox(height: 10),
+        options,
+      ],
+      controller: _playerScroll,
+      controls: false,
+    );
   }
+
+  // Use the extra room for a one-line switch label in the options footer.
+  // On narrow seats, both sections collapse in reading order.
+  Widget _seatColumns(List<Widget> children, {bool center = false}) =>
+      LayoutBuilder(
+        builder: (context, bounds) {
+          if (bounds.maxWidth >=
+              458 * MediaQuery.textScalerOf(context).scale(14) / 14) {
+            return Row(
+              crossAxisAlignment: center
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: center ? 3 : 1, child: children.first),
+                const SizedBox(width: 16),
+                Expanded(flex: center ? 2 : 1, child: children.last),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              children.first,
+              const SizedBox(height: 8),
+              children.last,
+            ],
+          );
+        },
+      );
 
   Widget _tableHubPage() => _list([
     LayoutBuilder(
@@ -126,79 +169,72 @@ extension _GamePages on _TableWorkspaceState {
       bool active,
       Future<dynamic> Function()? action, {
       Future<dynamic> Function()? clear,
-      VoidCallback? open,
     }) {
       final color = active
           ? Theme.of(context).colorScheme.primaryContainer
           : Theme.of(context).colorScheme.surfaceContainerHighest;
-      return Expanded(
-        child: Semantics(
-          label: open == null ? '$label, ${active ? 'On' : 'Off'}' : label,
-          button: true,
-          enabled: true,
-          toggled: open == null ? active : null,
-          excludeSemantics: true,
-          onTap: open ?? action,
-          onLongPress: clear,
-          hint: open != null
-              ? 'Open the commander tax controls'
-              : clear == null
-              ? null
-              : 'Hold to clear $label',
-          child: Material(
-            color: color,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: Theme.of(context).colorScheme.outline),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: open ?? action,
-              onLongPress: clear,
-              child: SizedBox(
-                height: _playerStatusHeight,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconTheme(
-                      data: IconThemeData(
-                        color: active
-                            ? Theme.of(context).colorScheme.onPrimaryContainer
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                        size: 26,
-                      ),
-                      child: icon,
+      return Semantics(
+        label: '$label, ${active ? 'On' : 'Off'}',
+        button: true,
+        enabled: true,
+        toggled: active,
+        excludeSemantics: true,
+        onTap: action,
+        onLongPress: clear,
+        hint: clear == null ? null : 'Hold to clear $label',
+        child: Material(
+          color: color,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: Theme.of(context).colorScheme.outline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: action,
+            onLongPress: clear,
+            child: SizedBox(
+              height: _playerStatusHeight,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconTheme(
+                    data: IconThemeData(
+                      color: active
+                          ? Theme.of(context).colorScheme.onPrimaryContainer
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                      size: 26,
                     ),
-                    const SizedBox(height: 4),
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: LayoutBuilder(
-                          builder: (context, bounds) => FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              bounds.maxWidth <
-                                      MediaQuery.textScalerOf(context).scale(84)
-                                  ? label.replaceFirst(' ', '\n')
-                                  : label,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: active
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimaryContainer
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
+                    child: icon,
+                  ),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: LayoutBuilder(
+                        builder: (context, bounds) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            bounds.maxWidth <
+                                    MediaQuery.textScalerOf(context).scale(84)
+                                ? label.replaceFirst(' ', '\n')
+                                : label,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: active
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer
+                                      : Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                ),
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -206,155 +242,184 @@ extension _GamePages on _TableWorkspaceState {
       );
     }
 
-    return Row(
+    final badges = <Widget>[
+      status(
+        'Monarch',
+        const MonarchCrown(),
+        selected('monarch', monarch()),
+        () => change(
+          'monarch',
+          monarch,
+          (on) => c.setMonarch(on ? player.id : null),
+        ),
+        clear: selected('monarch', monarch())
+            ? () => change(
+                'monarch',
+                monarch,
+                (_) => c.setMonarch(null),
+                clear: true,
+              )
+            : null,
+      ),
+      status(
+        'City’s blessing',
+        const Icon(TableManaIcons.ascend),
+        selected('blessing', blessing()),
+        () => change(
+          'blessing',
+          blessing,
+          (on) => c.setCitysBlessing(player.id, on),
+        ),
+      ),
+      status(
+        'Initiative',
+        const Icon(Icons.explore_outlined),
+        selected('initiative', initiative()),
+        () => change(
+          'initiative',
+          initiative,
+          (on) => _board.setInitiative(on ? player.id : null),
+        ),
+        clear: selected('initiative', initiative())
+            ? () => change(
+                'initiative',
+                initiative,
+                (_) => _board.setInitiative(null),
+                clear: true,
+              )
+            : null,
+      ),
+    ];
+    final sources = c.session.commanderTrackingSources
+        .where((source) => source.ownerPlayerId == player.id)
+        .toList();
+    final taxes = [for (final source in sources) _inlineTax(player, source)];
+    Widget line(List<Widget> items, {int badgeCount = 0}) => Row(
       children: [
-        status(
-          'Monarch',
-          const MonarchCrown(),
-          selected('monarch', monarch()),
-          () => change(
-            'monarch',
-            monarch,
-            (on) => c.setMonarch(on ? player.id : null),
-          ),
-          clear: selected('monarch', monarch())
-              ? () => change(
-                  'monarch',
-                  monarch,
-                  (_) => c.setMonarch(null),
-                  clear: true,
-                )
-              : null,
-        ),
-        const SizedBox(width: 8),
-        status(
-          'City’s blessing',
-          const Icon(TableManaIcons.ascend),
-          selected('blessing', blessing()),
-          () => change(
-            'blessing',
-            blessing,
-            (on) => c.setCitysBlessing(player.id, on),
-          ),
-        ),
-        const SizedBox(width: 8),
-        status(
-          'Initiative',
-          const Icon(Icons.explore_outlined),
-          selected('initiative', initiative()),
-          () => change(
-            'initiative',
-            initiative,
-            (on) => _board.setInitiative(on ? player.id : null),
-          ),
-          clear: selected('initiative', initiative())
-              ? () => change(
-                  'initiative',
-                  initiative,
-                  (_) => _board.setInitiative(null),
-                  clear: true,
-                )
-              : null,
-        ),
-        const SizedBox(width: 8),
-        status(
-          'Commander tax',
-          const Icon(Icons.balance),
-          false,
-          null,
-          open: () => _openCommanderTax(player.id),
-        ),
+        for (var i = 0; i < items.length; i++) ...[
+          if (i != 0) const SizedBox(width: 8),
+          Expanded(flex: i < badgeCount ? 3 : 5, child: items[i]),
+        ],
       ],
+    );
+    return LayoutBuilder(
+      builder: (_, bounds) {
+        final (inline, columns) = _statusLayout(bounds.maxWidth, taxes.length);
+        if (inline) {
+          return line([...badges, ...taxes], badgeCount: badges.length);
+        }
+        return Column(
+          children: [
+            line(badges),
+            for (var i = 0; i < taxes.length; i += columns) ...[
+              const SizedBox(height: 8),
+              line(taxes.skip(i).take(columns).toList()),
+            ],
+          ],
+        );
+      },
     );
   }
 
-  Future<void> _openCommanderTax(String ownerId) async {
-    if (_working || _closing || _navigating || !_validScope) return;
-    final controller = c;
-    final sessionId = _sessionId;
-    final generation = _sessionGeneration;
-    final turns = widget.quarterTurns;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => RotatedBox(
-        quarterTurns: turns,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([controller, _previews]),
-          builder: (context, _) {
-            final session = controller.session;
-            final valid =
-                session.id == sessionId && session.generation == generation;
-            final sources = valid
-                ? session.commanderTrackingSources
-                      .where((source) => source.ownerPlayerId == ownerId)
-                      .toList()
-                : <CommanderSource>[];
-            int tax(CommanderSource source) =>
-                _projected('tax:$ownerId:${source.id}', source.tax);
-            Future<void> stepTax(CommanderSource source, int amount) =>
-                _previewStep(
-                  'tax:$ownerId:${source.id}',
-                  (n) => max(0, n + amount),
-                  (id) => controller.adjustCommanderTax(
-                    ownerId,
-                    source.id,
-                    increase: amount > 0,
-                    commandId: id,
-                    expectedSessionId: sessionId,
-                    expectedGeneration: generation,
-                  ),
-                );
-            return AlertDialog(
-              title: const Text('Commander tax'),
-              content: SizedBox(
-                width: 300,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (sources.isEmpty)
-                        const Text('No active commander for this seat.'),
-                      for (final source in sources) ...[
-                        Text(_commanderSourceLabel(source)),
-                        const SizedBox(height: 4),
-                        HalfStepper(
-                          key: ValueKey('commander-tax-${source.id}'),
-                          label: '${_commanderSourceLabel(source)} tax',
-                          value: '+${tax(source)}',
-                          decreaseLabel:
-                              'Decrease ${_commanderSourceLabel(source)} tax by 2',
-                          increaseLabel:
-                              'Increase ${_commanderSourceLabel(source)} tax by 2',
-                          onDecrease: !valid || tax(source) == 0
-                              ? null
-                              : () => stepTax(source, -2),
-                          onIncrease: !valid ? null : () => stepTax(source, 2),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      if (controller.error != null)
-                        Text(
-                          controller.error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Done'),
-                ),
-              ],
-            );
-          },
-        ),
+  // Prefer one continuous row. On narrow seats wrap whole controls rather
+  // than compressing the two 44-point tap targets or introducing a popup.
+  (bool, int) _statusLayout(double width, int count) {
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final minBadge = max(55.0, 60 * scale);
+    final minTax = max(100.0, 100 * scale);
+    final usable = width - 8 * (2 + count);
+    final unit = usable / (9 + count * 5);
+    return (
+      unit * 3 >= minBadge && unit * 5 >= minTax,
+      max(1, ((width + 8) / (minTax + 8)).floor()),
+    );
+  }
+
+  double _statusGroupHeight(double width) {
+    final count = c.session.commanderTrackingSources
+        .where((s) => s.ownerPlayerId == p?.id)
+        .length;
+    final (inline, cols) = _statusLayout(width, count);
+    return _playerStatusHeight +
+        (inline ? 0 : (count / cols).ceil() * (_playerStatusHeight + 8));
+  }
+
+  Widget _inlineTax(PlayerState owner, CommanderSource source) {
+    final field = 'tax:${owner.id}:${source.id}';
+    final sourceName = _commanderSourceLabel(source);
+    final role = _focusedCommanderRole(source);
+    final disabled = _working || _closing || _navigating || !_validScope;
+    Future<void> step(int delta) => _previewStep(
+      field,
+      (n) => max(0, n + delta),
+      (id) => c.adjustCommanderTax(
+        owner.id,
+        source.id,
+        increase: delta > 0,
+        commandId: id,
+        expectedSessionId: _sessionId,
+        expectedGeneration: _sessionGeneration,
       ),
     );
+    final colors = Theme.of(context).colorScheme;
+    return _fieldPreview(field, () {
+      final value = _projected(field, source.tax);
+      return Material(
+        color: colors.surfaceContainerHighest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: _playerStatusHeight,
+          child: HalfStepper(
+            key: ValueKey('commander-tax-${source.id}'),
+            label: '$sourceName tax',
+            value: '+$value',
+            decreaseLabel: 'Decrease $sourceName tax by 2',
+            increaseLabel: 'Increase $sourceName tax by 2',
+            onDecrease: disabled || value == 0 ? null : () => step(-2),
+            onIncrease: disabled ? null : () => step(2),
+            height: _playerStatusHeight,
+            iconY: .45,
+            displayOverlay: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.balance, size: 15),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$role tax',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 26),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '+$value',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   Widget _gamePanel(String title, List<Widget> children) => Card(
@@ -406,68 +471,67 @@ extension _GamePages on _TableWorkspaceState {
   List<Widget> _playerAppearanceContent(PlayerState player) {
     final profile = c.profile(player.seatId);
     return [
-      _gameGrid([
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _gamePanel('Name & color', [
-              _input(
-                'profile.name',
-                'Player name',
-                initial: profile.name,
-                live: true,
-                onCommitWithOriginal: (value, original) async {
-                  final name = value.trim();
-                  if (name.isEmpty) {
-                    throw const FormatException('Enter a player name.');
-                  }
-                  return c.updateState('Rename seat', (state) {
-                    final target = state.profiles.firstWhere(
-                      (s) => s.id == player.seatId,
-                    );
-                    if (target.name != original.trim() && target.name != name) {
-                      throw StateError(
-                        'This name changed in another view. Edit your retained draft to confirm it before saving.',
-                      );
-                    }
-                    target.name = name;
-                  });
-                },
-              ),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final color in [
-                    0xffd7bd78,
-                    0xff83b7ce,
-                    0xffb498ca,
-                    0xff92bc91,
-                    0xffd28f80,
-                    0xffb2b5c1,
-                    0xffe6ba89,
-                    0xff8bc8bf,
-                  ])
-                    Semantics(
-                      label: 'Seat color ${color.toRadixString(16)}',
-                      button: true,
-                      selected: profile.color == color,
-                      child: InkWell(
-                        onTap: () => _run(
-                          () => c.updateState(
-                            'Change seat color',
-                            (state) =>
-                                state.profiles
-                                        .firstWhere(
-                                          (s) => s.id == player.seatId,
-                                        )
-                                        .color =
-                                    color,
-                          ),
+      _seatColumns([
+        _gamePanel('Name & color', [
+          _input(
+            'profile.name',
+            'Player name',
+            initial: profile.name,
+            live: true,
+            onCommitWithOriginal: (value, original) async {
+              final name = value.trim();
+              if (name.isEmpty) {
+                throw const FormatException('Enter a player name.');
+              }
+              return c.updateState('Rename seat', (state) {
+                final target = state.profiles.firstWhere(
+                  (s) => s.id == player.seatId,
+                );
+                if (target.name != original.trim() && target.name != name) {
+                  throw StateError(
+                    'This name changed in another view. Edit your retained draft to confirm it before saving.',
+                  );
+                }
+                target.name = name;
+              });
+            },
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 216),
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 0,
+              children: [
+                for (final color in [
+                  0xffd7bd78,
+                  0xff83b7ce,
+                  0xffb498ca,
+                  0xff92bc91,
+                  0xffd28f80,
+                  0xffb2b5c1,
+                  0xffe6ba89,
+                  0xff8bc8bf,
+                ])
+                  Semantics(
+                    label: 'Seat color ${color.toRadixString(16)}',
+                    button: true,
+                    selected: profile.color == color,
+                    child: InkWell(
+                      onTap: () => _run(
+                        () => c.updateState(
+                          'Change seat color',
+                          (state) =>
+                              state.profiles
+                                      .firstWhere((s) => s.id == player.seatId)
+                                      .color =
+                                  color,
                         ),
-                        child: Container(
-                          width: 48,
-                          height: 48,
+                      ),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        padding: const EdgeInsets.all(5),
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: Color(color),
                             shape: BoxShape.circle,
@@ -475,21 +539,19 @@ extension _GamePages on _TableWorkspaceState {
                               color: profile.color == color
                                   ? Colors.white
                                   : Colors.transparent,
-                              width: 4,
+                              width: 3,
                             ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
-            ]),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _playerPartnerToggle(player),
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const Divider(height: 12),
+          _playerPartnerToggle(player),
+        ]),
         _gamePanel('Life artwork', [
           Semantics(
             image: true,

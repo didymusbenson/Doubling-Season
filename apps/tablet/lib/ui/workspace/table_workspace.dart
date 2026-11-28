@@ -1007,8 +1007,13 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
           _validScope
       ? p?.utilities.where((utility) => utility.id == _itemId).firstOrNull
       : null;
+  bool get _playerAppearance =>
+      !_embedded &&
+      _page == WorkspacePage.player &&
+      _confirmation == null &&
+      _validScope;
   bool get _fitWorkspaceHeight =>
-      _compactTokenCreation || _focusedUtility != null;
+      _compactTokenCreation || _focusedUtility != null || _playerAppearance;
   bool get _utilityPickerIsParent =>
       _page == WorkspacePage.utilities &&
       _navigation.isNotEmpty &&
@@ -1202,8 +1207,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     ),
   );
 
-  Widget _drawerHeader() => Semantics(
-    identifier: 'game-drawer-header',
+  Widget _workspaceHeader({bool drawer = true}) => Semantics(
+    identifier: drawer ? 'game-drawer-header' : 'player-appearance-header',
     container: true,
     explicitChildNodes: true,
     child: Padding(
@@ -1231,7 +1236,9 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
               header: true,
               child: Text(
                 _title,
-                key: const ValueKey('game-drawer-title'),
+                key: ValueKey(
+                  drawer ? 'game-drawer-title' : 'player-appearance-title',
+                ),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -1572,7 +1579,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
             fit: _fitWorkspaceHeight ? FlexFit.loose : FlexFit.tight,
             child: _embedded
                 ? GameDrawerHeaderScope(
-                    header: _drawerHeader(),
+                    header: _workspaceHeader(),
                     child: Semantics(
                       container: true,
                       explicitChildNodes: true,
@@ -1585,6 +1592,17 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _utilityNavigationBar(utility),
+                      Flexible(fit: FlexFit.loose, child: _content()),
+                    ],
+                  )
+                : _playerAppearance
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: _workspaceHeader(drawer: false),
+                      ),
                       Flexible(fit: FlexFit.loose, child: _content()),
                     ],
                   )
@@ -1650,6 +1668,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
                           utility.kind.startsWith('custom_')
                       ? 620
                       : 560))
+          : _playerAppearance
+          ? 600
           : focusedCommander
           ? 620
           : _page == WorkspacePage.tokenSummary

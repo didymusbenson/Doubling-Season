@@ -210,6 +210,9 @@ void main() {
         if (entry.value == WorkspacePage.counters) {
           expect(shell.width, size.width == 600 ? 568 : 620);
           expect(shell.height, lessThan(640));
+        } else if (entry.value == WorkspacePage.player) {
+          expect(shell.width, size.width == 600 ? 568 : 600);
+          expect(shell.height, lessThan(640));
         } else {
           expect(shell.size, Size(size.width == 600 ? 568 : 720, 640));
         }

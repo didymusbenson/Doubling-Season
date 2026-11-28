@@ -170,6 +170,47 @@ void main() {
   }
 
   testWidgets(
+    'inline tax previews rapid taps and reversal without awaiting storage',
+    (tester) async {
+      await open(
+        tester,
+        const Size(1133, 744),
+        2,
+        page: WorkspacePage.counters,
+      );
+      final sid = controller.session.commanderTrackingSources
+          .firstWhere((source) => source.ownerPlayerId == playerId)
+          .id;
+      final row = find.byKey(ValueKey('commander-tax-$sid'));
+      HalfStepper step() => tester.widget<HalfStepper>(row);
+      Future<void> tap(bool plus) async {
+        await tester.tap(
+          byControlLabel(plus ? step().increaseLabel! : step().decreaseLabel!),
+        );
+        await tester.pump();
+      }
+
+      await tap(true);
+      await tap(true);
+      await tap(false);
+      expect(step().value, '+2');
+      expect(repository.waits, hasLength(1));
+      for (final partial in [0, 1, 2]) {
+        await release(tester, partial);
+        expect(step().value, '+2');
+      }
+      expect(
+        controller.session.commanderTrackingSources
+            .firstWhere((source) => source.id == sid)
+            .tax,
+        2,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      await close(tester);
+    },
+  );
+
+  testWidgets(
     'new utility keeps the same live switch through a queued reversal and reload',
     (tester) async {
       await open(

@@ -342,7 +342,13 @@ void main() {
         final surface = tester.getSize(
           find.byKey(const ValueKey('context-workspace')),
         );
-        expect(surface, Size(size.width == 744 ? 712 : 720, 640));
+        expect(surface.width, 600);
+        expect(
+          surface.height,
+          lessThan(580),
+          reason:
+              'Size the appearance sheet to its controls, not a fixed-height canvas.',
+        );
         await reveal(tester, find.text('Search token art'));
         expect(find.text('Search token art').hitTestable(), findsOneWidget);
         await reveal(tester, find.text('Has partner'));

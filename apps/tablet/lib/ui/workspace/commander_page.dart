@@ -37,7 +37,7 @@ extension _FocusedCommanderPage on _TableWorkspaceState {
         ) +
         (rows.length - 1) * 6 +
         12 +
-        _playerStatusHeight +
+        _statusGroupHeight(width - 24) +
         8 +
         counterRows * _playerCounterHeight +
         max(0, counterRows - 1) * 8 +
