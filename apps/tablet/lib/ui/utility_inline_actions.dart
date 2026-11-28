@@ -68,7 +68,12 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
       _message = null;
     });
     try {
-      if (!choosing &&
+      // An immediately preceding step is already queued but may not yet
+      // appear in durable state. Enqueue this action behind it, not behind
+      // any later gestures, and let the service use the live count at its turn.
+      final canPreflight = !widget.board.controller.busy;
+      if (canPreflight &&
+          !choosing &&
           kind != 'cathars_crusade' &&
           widget.board
               .utilityPreview(widget.playerId, widget.utility.id)
@@ -76,7 +81,10 @@ class _UtilityInlineActionsState extends State<UtilityInlineActions> {
         if (mounted) setState(() => _message = 'No tokens to create.');
         return;
       }
-      if (kind == 'cathars_crusade' && !quick && widget.utility.value <= 0) {
+      if (canPreflight &&
+          kind == 'cathars_crusade' &&
+          !quick &&
+          widget.utility.value <= 0) {
         if (mounted) setState(() => _message = 'No pending triggers.');
         return;
       }

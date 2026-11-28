@@ -9,6 +9,8 @@ import 'package:tripling_table/domain/table_state.dart';
 import 'package:tripling_table/services/tablet_catalog.dart';
 import 'package:tripling_table/state/table_controller.dart';
 import 'package:tripling_table/ui/half_stepper.dart';
+import 'package:tripling_table/features/board_service.dart';
+import 'package:tripling_table/ui/utility_inline_actions.dart';
 import 'package:tripling_table/ui/workspace/player_keyboard.dart';
 import 'package:tripling_table/ui/table_theme.dart';
 import 'package:tripling_table/ui/workspace/table_workspace.dart';
@@ -17,7 +19,8 @@ import 'support/control_finders.dart';
 import 'support/table_fixture.dart';
 
 class _DelayedRepository extends MemoryTableRepository {
-  _DelayedRepository() : super(TabletState.initial());
+  _DelayedRepository([TabletState? state])
+    : super(state ?? TabletState.initial());
   bool delay = true;
   final waits = <Completer<void>>[];
 
@@ -237,6 +240,80 @@ void main() {
       await close(tester);
     },
   );
+
+  for (final kind in ['krenko_tin_street', 'cathars_crusade']) {
+    testWidgets(
+      '$kind resolves against earlier, never later, delayed steppers',
+      (tester) async {
+        final state = stateWithTokens([sampleToken(tapped: 0, sick: 0)]);
+        const utilityId = 'queued-action';
+        state.session.players.first.utilities = [
+          UtilityState(id: utilityId, kind: kind, name: 'Action'),
+        ];
+        repository = _DelayedRepository(state);
+        controller = TableController(repository: repository);
+        await controller.initialize();
+        playerId = controller.session.players.first.id;
+        catalog = TabletCatalog(controller)..loaded = true;
+        final board = BoardService(controller, catalog);
+        int amount() => kind == 'cathars_crusade'
+            ? controller.player(playerId).tokens.first.plusOneCounters
+            : controller
+                  .player(playerId)
+                  .tokens
+                  .where((t) => t.name == 'Goblin')
+                  .fold(0, (sum, t) => sum + t.amount);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) => Column(
+                  children: [
+                    TextButton(
+                      onPressed: () =>
+                          board.adjustUtility(playerId, utilityId, 1),
+                      child: const Text('Step'),
+                    ),
+                    UtilityInlineActions(
+                      board: board,
+                      playerId: playerId,
+                      utility: controller.player(playerId).utilities.single,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final action = find.byKey(const ValueKey('utility-action-$utilityId'));
+        await tester.tap(find.text('Step'));
+        await tester.pump();
+        await tester.tap(action);
+        await tester.pump();
+        await tester.tap(action);
+        await tester.pump(); // An in-flight action is not fired twice.
+        await tester.tap(find.text('Step'));
+        await tester.pump();
+        expect(find.text('No tokens to create.'), findsNothing);
+        expect(find.text('No pending triggers.'), findsNothing);
+        expect(amount(), 0);
+        await release(tester, 0);
+        await release(tester, 1);
+        expect(amount(), 1);
+        await release(tester, 2);
+        await tester.tap(action);
+        await tester.pump();
+        await release(tester, 3);
+        expect(amount(), kind == 'cathars_crusade' ? 2 : 3);
+        expect(repository.waits, hasLength(4));
+        await tester.pumpWidget(const SizedBox.shrink());
+        catalog.dispose();
+        controller.dispose();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final layout in [
     (const Size(390, 844), 0),
