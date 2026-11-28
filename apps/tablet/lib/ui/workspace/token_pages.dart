@@ -660,7 +660,11 @@ extension _TokenPages on _TableWorkspaceState {
             : 'Decrease creation quantity';
         final action = _working || (increase ? amount >= 999999 : amount <= 1)
             ? null
-            : () => set(amount + (increase ? 1 : -1));
+            : () => set(
+                ((tryWholeNumber(quantity.text, min: 1, max: 999999) ?? 1) +
+                        (increase ? 1 : -1))
+                    .clamp(1, 999999),
+              );
         return Semantics(
           label: label,
           value: value.text,
@@ -771,10 +775,18 @@ extension _TokenPages on _TableWorkspaceState {
                   increaseLabel: 'Increase creation quantity',
                   onDecrease: _working || amount <= 1
                       ? null
-                      : () => setAmount(amount - 1),
+                      : () => setAmount(
+                          (tryWholeNumber(quantity.text, min: 1, max: 999999) ??
+                                  1) -
+                              1,
+                        ),
                   onIncrease: _working || amount >= 999999
                       ? null
-                      : () => setAmount(amount + 1),
+                      : () => setAmount(
+                          (tryWholeNumber(quantity.text, min: 1, max: 999999) ??
+                                  1) +
+                              1,
+                        ),
                 ),
               ),
               for (var count = 1; count <= 5; count++)
@@ -802,8 +814,12 @@ extension _TokenPages on _TableWorkspaceState {
       ]);
     }
     return switch (_page) {
-      WorkspacePage.tokenStatus => _tokenStatus(token),
-      WorkspacePage.tokenCounters => _tokenCounters(token),
+      WorkspacePage.tokenStatus => _tokenStatus(
+        _tokenPreviews.value(_board, player.id, token),
+      ),
+      WorkspacePage.tokenCounters => _tokenCounters(
+        _tokenPreviews.value(_board, player.id, token),
+      ),
       WorkspacePage.tokenSplit => _tokenSplit(token),
       WorkspacePage.tokenArtwork => _list([
         TabletArtworkSelection(
@@ -826,6 +842,26 @@ extension _TokenPages on _TableWorkspaceState {
     };
   }
 
+  Future<void> _previewTokenStep(
+    String playerId,
+    String tokenId,
+    TokenStep step,
+    BoardScope scope,
+  ) {
+    final id = newEntityId();
+    return _runDirect(
+      () => _board.stepToken(
+        playerId,
+        tokenId,
+        step,
+        captured: scope,
+        commandId: id,
+      ),
+      onPreviewBegin: () => _tokenPreviews.begin(id, scope, tokenId, step),
+      onPreviewFinish: () => _tokenPreviews.finish(id),
+    );
+  }
+
   Widget _numberRow({
     required String id,
     required String label,
@@ -840,16 +876,16 @@ extension _TokenPages on _TableWorkspaceState {
       _stepper(
         label,
         value,
-        () => _runDirect(() => change(-1)),
-        () => _runDirect(() => change(1)),
+        () => change(-1),
+        () => change(1),
         minimum: minimum,
         maximum: stepMaximum ?? maximum,
         edit: () => _update(() {
           _editingNumber = id;
           _field(id, '$value').text = '$value';
         }),
-        holdMinusStep: (amount) => _runDirect(() => change(-amount)),
-        holdPlusStep: (amount) => _runDirect(() => change(amount)),
+        holdMinusStep: (amount) => change(-amount),
+        holdPlusStep: (amount) => change(amount),
       ),
       if (_editingNumber == id)
         Row(
@@ -900,8 +936,12 @@ extension _TokenPages on _TableWorkspaceState {
           captured: scope,
           expectedFields: {'amount': '$original'},
         ),
-        change: (d) =>
-            _board.adjustTokenTotal(player.id, t.id, d, captured: scope),
+        change: (d) => _previewTokenStep(
+          player.id,
+          t.id,
+          TokenStep(TokenStepKind.total, d),
+          scope,
+        ),
       ),
       if (!t.isEmblem)
         _numberRow(
@@ -916,7 +956,12 @@ extension _TokenPages on _TableWorkspaceState {
             captured: scope,
             expectedFields: {'tapped': '$original'},
           ),
-          change: (d) => _board.tapTokens(player.id, t.id, d),
+          change: (d) => _previewTokenStep(
+            player.id,
+            t.id,
+            TokenStep(TokenStepKind.tapped, d),
+            scope,
+          ),
         ),
       if (t.hasPowerToughness)
         _numberRow(
@@ -931,11 +976,11 @@ extension _TokenPages on _TableWorkspaceState {
             captured: scope,
             expectedFields: {'summoningSick': '$original'},
           ),
-          change: (d) => _board.editToken(
+          change: (d) => _previewTokenStep(
             player.id,
             t.id,
-            summoningSick: (t.summoningSick + d).clamp(0, t.amount),
-            captured: scope,
+            TokenStep(TokenStepKind.summoningSick, d),
+            scope,
           ),
         ),
     ]);
@@ -1021,7 +1066,12 @@ extension _TokenPages on _TableWorkspaceState {
             captured: scope,
             expectedValue: original,
           ),
-          change: (delta) => _board.counter(player.id, t.id, entry.key, delta),
+          change: (d) => _previewTokenStep(
+            player.id,
+            t.id,
+            TokenStep(TokenStepKind.counter, d, counterName: entry.key),
+            scope,
+          ),
         ),
       _section('Add counter'),
       Padding(
@@ -1107,8 +1157,10 @@ extension _TokenPages on _TableWorkspaceState {
                 _stepper(
                   'Split quantity',
                   count,
-                  () => quantity.text = '${max(1, count - 1)}',
-                  () => quantity.text = '${min(t.amount - 1, count + 1)}',
+                  () => quantity.text =
+                      '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - 1)}',
+                  () => quantity.text =
+                      '${min(t.amount - 1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) + 1)}',
                   holdMinusStep: (amount) => quantity.text =
                       '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - amount)}',
                   holdPlusStep: (amount) => quantity.text =

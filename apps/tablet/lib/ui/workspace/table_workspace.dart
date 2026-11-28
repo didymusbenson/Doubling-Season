@@ -236,6 +236,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   int _directFailureEpoch = 0;
   bool _directFailureNeedsAcknowledgement = false;
   late BoardService _board;
+  final _tokenPreviews = TokenStepPreviews();
   late PresetService _presets;
   late String _sessionId;
   late int _sessionGeneration;

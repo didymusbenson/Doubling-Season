@@ -90,7 +90,38 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     super.dispose();
   }
 
-  TokenState get token => widget.token;
+  final _tokenPreviews = TokenStepPreviews();
+
+  TokenState get token =>
+      _tokenPreviews.value(widget.board, widget.player.id, widget.token);
+
+  Future<void> _stepToken(TokenStep step) async {
+    if (_inputOpen) return;
+    // A text draft is not an acknowledged mutation. Preserve its validation
+    // gate before accepting a numeric gesture.
+    if (_drafts.isNotEmpty && !await _flushDrafts()) return;
+    if (!mounted) return;
+    final board = widget.board;
+    final playerId = widget.player.id;
+    final tokenId = widget.token.id;
+    final scope = board.scope(playerId);
+    final id = newEntityId();
+    setState(() => _tokenPreviews.begin(id, scope, tokenId, step));
+    try {
+      await _perform(
+        () => board.stepToken(
+          playerId,
+          tokenId,
+          step,
+          captured: scope,
+          commandId: id,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _tokenPreviews.finish(id));
+    }
+  }
+
   String _value(String field, String saved) => _drafts[field] ?? saved;
   String get _name => token.name.isEmpty ? 'Unnamed token' : token.name;
   String get _target => '${widget.playerName}, $_name';
@@ -434,14 +465,9 @@ class _TabletTokenCardState extends State<TabletTokenCard>
   Widget _quantityAction({required bool increase}) {
     final enabled = !_inputOpen && (increase || token.amount > 0);
     final session = widget.board.controller.session;
-    final playerId = widget.player.id;
     final tokenId = token.id;
-    Future<void> change(int amount) => _perform(
-      () => widget.board.changeQuantity(
-        playerId,
-        tokenId,
-        increase ? amount : -amount,
-      ),
+    Future<void> change(int amount) => _stepToken(
+      TokenStep(TokenStepKind.quantity, increase ? amount : -amount),
     );
     return NumericHoldRegion(
       key: ValueKey('$tokenId-quantity-${increase ? 'increase' : 'decrease'}'),
@@ -893,19 +919,17 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                       'Untap one; hold to untap all',
                                       token.tapped == 0
                                           ? null
-                                          : () => _perform(
-                                              () => widget.board.tapTokens(
-                                                widget.player.id,
-                                                token.id,
+                                          : () => _stepToken(
+                                              const TokenStep(
+                                                TokenStepKind.tapped,
                                                 -1,
                                               ),
                                             ),
                                       onHold: token.tapped == 0
                                           ? null
-                                          : () => _perform(
-                                              () => widget.board.tapTokens(
-                                                widget.player.id,
-                                                token.id,
+                                          : () => _stepToken(
+                                              TokenStep(
+                                                TokenStepKind.tapped,
                                                 -token.tapped,
                                               ),
                                             ),
@@ -915,19 +939,17 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                       'Tap one; hold to tap all',
                                       token.untapped == 0
                                           ? null
-                                          : () => _perform(
-                                              () => widget.board.tapTokens(
-                                                widget.player.id,
-                                                token.id,
+                                          : () => _stepToken(
+                                              const TokenStep(
+                                                TokenStepKind.tapped,
                                                 1,
                                               ),
                                             ),
                                       onHold: token.untapped == 0
                                           ? null
-                                          : () => _perform(
-                                              () => widget.board.tapTokens(
-                                                widget.player.id,
-                                                token.id,
+                                          : () => _stepToken(
+                                              TokenStep(
+                                                TokenStepKind.tapped,
                                                 token.untapped,
                                               ),
                                             ),
@@ -935,20 +957,18 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                     _action(
                                       Icons.trending_up,
                                       'Add +1/+1 counter; hold to add ten',
-                                      () => _perform(
-                                        () => widget.board.counter(
-                                          widget.player.id,
-                                          token.id,
-                                          '+1/+1',
+                                      () => _stepToken(
+                                        const TokenStep(
+                                          TokenStepKind.counter,
                                           1,
+                                          counterName: '+1/+1',
                                         ),
                                       ),
-                                      onHold: () => _perform(
-                                        () => widget.board.counter(
-                                          widget.player.id,
-                                          token.id,
-                                          '+1/+1',
+                                      onHold: () => _stepToken(
+                                        const TokenStep(
+                                          TokenStepKind.counter,
                                           10,
+                                          counterName: '+1/+1',
                                         ),
                                       ),
                                     ),

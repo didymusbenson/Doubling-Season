@@ -22,6 +22,85 @@ class BoardScope {
   );
 }
 
+enum TokenStepKind { quantity, total, tapped, summoningSick, counter }
+
+/// Numeric gesture with the same rule-aware mutation for both preview and
+/// persistence. The preview only ever changes a detached copy.
+class TokenStep {
+  final TokenStepKind kind;
+  final int delta;
+  final String? counterName;
+  const TokenStep(this.kind, this.delta, {this.counterName});
+}
+
+/// Seat- and token-scoped pending receipts. Rebase on each newly acknowledged
+/// game snapshot without counting already persisted commands a second time.
+class TokenStepPreviews {
+  final _pending = <String, (BoardScope, String, TokenStep)>{};
+  GameSession? _lastGame;
+  String? _lastPlayer, _lastToken;
+  TokenState? _lastValue;
+
+  void begin(String id, BoardScope scope, String tokenId, TokenStep step) {
+    _pending[id] = (scope, tokenId, step);
+    _lastGame = null;
+  }
+
+  void finish(String id) {
+    _pending.remove(id);
+    _lastGame = null;
+  }
+
+  TokenState value(BoardService board, String playerId, TokenState durable) {
+    final game = board.controller.session;
+    final player = game.players.where((p) => p.id == playerId).firstOrNull;
+    if (player == null) return durable;
+    final live = player.tokens.where((t) => t.id == durable.id).firstOrNull;
+    if (live == null) return durable;
+    if (identical(_lastGame, game) &&
+        _lastPlayer == playerId &&
+        _lastToken == durable.id &&
+        _lastValue != null) {
+      return _lastValue!;
+    }
+    GameSession? draft;
+    for (final entry in _pending.entries) {
+      final (scope, tokenId, step) = entry.value;
+      if (scope.sessionId != game.id ||
+          scope.generation != game.generation ||
+          scope.playerId != playerId ||
+          scope.playerGeneration != player.generation ||
+          tokenId != durable.id ||
+          game.completedCommandIds.contains(entry.key)) {
+        continue;
+      }
+      // The rules only read other seats' sources. Only the target seat is
+      // copied; history and archives never enter the per-frame calculation.
+      final next = GameSession(
+        id: game.id,
+        generation: game.generation,
+        players: [
+          for (final seat in (draft ?? game).players)
+            seat.id == playerId ? seat.copy() : seat,
+        ],
+      );
+      try {
+        board._mutateTokenStep(next, next.player(playerId), tokenId, step);
+        draft = next;
+      } catch (_) {
+        // Invalid gestures cannot alter the presentation; the durable command
+        // still reports the appropriate error and drops only its own receipt.
+      }
+    }
+    _lastGame = game;
+    _lastPlayer = playerId;
+    _lastToken = durable.id;
+    return _lastValue =
+        draft?.player(playerId).tokens.firstWhere((t) => t.id == durable.id) ??
+        live;
+  }
+}
+
 class BoardService {
   final TableController controller;
   final TabletCatalog catalog;
@@ -400,71 +479,15 @@ class BoardService {
   Future<void> changeQuantity(
     String playerId,
     String tokenId,
-    int delta,
-  ) => _commit(
+    int delta, {
+    BoardScope? captured,
+    String? commandId,
+  }) => _commit(
     playerId,
     delta >= 0 ? 'Add tokens' : 'Remove tokens',
-    (s, p) {
-      final t = _token(p, tokenId);
-      if (delta > 0) {
-        // Emblems are not token-creation events; the original object adds the
-        // requested amount directly without token multiplication or companions.
-        if (_emblem(t)) {
-          _quantity(t.amount + delta);
-          t.amount += delta;
-          return;
-        }
-        final r = _rules(
-          s,
-          playerId,
-        ).evaluateRules(t.name, t.pt, t.colors, t.type, t.abilities, delta);
-        // Plus grows the selected stack, including its existing counters. Only
-        // identity-changing replacement results need a separate stack.
-        final first = r.first;
-        final unchanged =
-            first.name == t.name &&
-            first.pt == t.pt &&
-            first.colors == t.colors &&
-            first.type == t.type &&
-            first.abilities == t.abilities;
-        if (unchanged) {
-          _quantity(t.amount + first.quantity);
-          t.amount += first.quantity;
-          if (p.summoningSicknessEnabled &&
-              _creature(t) &&
-              !t.abilities.toLowerCase().contains('haste')) {
-            t.summoningSick += first.quantity;
-          }
-          t.extra['lastCreation'] = {
-            'eventId': newEntityId(),
-            'quantity': first.quantity,
-            'sources': _sources(s, p.id)
-                .where((r) => r.enabled && r.count > 0)
-                .map((r) => r.toJson())
-                .toList(),
-          };
-          _entered(p, t, first.quantity);
-          _addResults(
-            s,
-            p,
-            r.skip(1).toList(),
-            insertionIndex: p.tokens.indexOf(t) + 1,
-          );
-        } else {
-          _addResults(
-            s,
-            p,
-            r,
-            source: t,
-            insertionIndex: p.tokens.indexOf(t) + 1,
-          );
-        }
-      } else {
-        t.amount = max(0, t.amount + delta);
-        t.tapped = min(t.tapped, t.amount);
-        t.summoningSick = min(t.summoningSick, t.amount);
-      }
-    },
+    (s, p) => _mutateQuantity(s, p, tokenId, delta),
+    captured: captured,
+    commandId: commandId,
     groupKey: 'token-${delta >= 0 ? 'add' : 'remove'}:$tokenId',
     delta: delta,
     effectiveDelta: (before, after) =>
@@ -474,14 +497,89 @@ class BoardService {
         '${actual >= 0 ? 'Add tokens' : 'Remove tokens'} ${actual >= 0 ? '+' : ''}$actual',
   );
 
+  void _mutateQuantity(
+    GameSession s,
+    PlayerState p,
+    String tokenId,
+    int delta,
+  ) {
+    final t = _token(p, tokenId);
+    if (delta > 0) {
+      // Emblems are not token-creation events; the original object adds the
+      // requested amount directly without token multiplication or companions.
+      if (_emblem(t)) {
+        _quantity(t.amount + delta);
+        t.amount += delta;
+        return;
+      }
+      final r = _rules(
+        s,
+        p.id,
+      ).evaluateRules(t.name, t.pt, t.colors, t.type, t.abilities, delta);
+      // Plus grows the selected stack, including its existing counters. Only
+      // identity-changing replacement results need a separate stack.
+      final first = r.first;
+      final unchanged =
+          first.name == t.name &&
+          first.pt == t.pt &&
+          first.colors == t.colors &&
+          first.type == t.type &&
+          first.abilities == t.abilities;
+      if (unchanged) {
+        _quantity(t.amount + first.quantity);
+        t.amount += first.quantity;
+        if (p.summoningSicknessEnabled &&
+            _creature(t) &&
+            !t.abilities.toLowerCase().contains('haste')) {
+          t.summoningSick += first.quantity;
+        }
+        t.extra['lastCreation'] = {
+          'eventId': newEntityId(),
+          'quantity': first.quantity,
+          'sources': _sources(s, p.id)
+              .where((r) => r.enabled && r.count > 0)
+              .map((r) => r.toJson())
+              .toList(),
+        };
+        _entered(p, t, first.quantity);
+        _addResults(
+          s,
+          p,
+          r.skip(1).toList(),
+          insertionIndex: p.tokens.indexOf(t) + 1,
+        );
+      } else {
+        _addResults(
+          s,
+          p,
+          r,
+          source: t,
+          insertionIndex: p.tokens.indexOf(t) + 1,
+        );
+      }
+    } else {
+      t.amount = max(0, t.amount + delta);
+      t.tapped = min(t.tapped, t.amount);
+      t.summoningSick = min(t.summoningSick, t.amount);
+    }
+  }
+
   /// Positive values tap; negative values untap. Each count is bounded by the
   /// current stack, so tap-one and hold-all share exactly the same operation.
-  Future<void> tapTokens(String playerId, String tokenId, int delta) =>
-      _commit(playerId, delta >= 0 ? 'Tap tokens' : 'Untap tokens', (s, p) {
-        final t = _token(p, tokenId);
-        if (_emblem(t)) throw StateError('Emblems do not tap.');
-        t.tapped = (t.tapped + delta).clamp(0, t.amount);
-      });
+  Future<void> tapTokens(
+    String playerId,
+    String tokenId,
+    int delta, {
+    BoardScope? captured,
+    String? commandId,
+  }) => _commit(
+    playerId,
+    delta >= 0 ? 'Tap tokens' : 'Untap tokens',
+    (s, p) =>
+        _mutateTokenStep(s, p, tokenId, TokenStep(TokenStepKind.tapped, delta)),
+    captured: captured,
+    commandId: commandId,
+  );
 
   Future<void> toggleAllTapped(String playerId, String tokenId) =>
       _commit(playerId, 'Toggle tapped tokens', (s, p) {
@@ -506,25 +604,13 @@ class BoardService {
     String tokenId,
     int delta, {
     BoardScope? captured,
+    String? commandId,
   }) => _commit(
     playerId,
     'Adjust token total',
-    (s, p) {
-      final t = _token(p, tokenId);
-      final next = t.amount + delta;
-      if (next < 0 || next > maxStoredTokenTotal) return;
-      if (delta > 0 &&
-          p.summoningSicknessEnabled &&
-          _creature(t) &&
-          !t.hasHaste &&
-          !_emblem(t)) {
-        t.summoningSick += delta;
-      }
-      t.amount = next;
-      t.tapped = min(t.tapped, next);
-      t.summoningSick = min(t.summoningSick, next);
-    },
+    (s, p) => _mutateTotal(p, tokenId, delta),
     captured: captured,
+    commandId: commandId,
     groupKey: 'token-total:$tokenId:${delta.sign}',
     delta: delta,
     effectiveDelta: (before, after) =>
@@ -532,6 +618,108 @@ class BoardService {
         _token(_player(before, playerId), tokenId).amount,
     describeDelta: (actual) => 'Token total ${actual >= 0 ? '+' : ''}$actual',
   );
+
+  void _mutateTotal(PlayerState p, String tokenId, int delta) {
+    final t = _token(p, tokenId);
+    final next = t.amount + delta;
+    if (next < 0 || next > maxStoredTokenTotal) return;
+    if (delta > 0 &&
+        p.summoningSicknessEnabled &&
+        _creature(t) &&
+        !t.hasHaste &&
+        !_emblem(t)) {
+      t.summoningSick += delta;
+    }
+    t.amount = next;
+    t.tapped = min(t.tapped, next);
+    t.summoningSick = min(t.summoningSick, next);
+  }
+
+  Future<void> adjustSummoningSickness(
+    String playerId,
+    String tokenId,
+    int delta, {
+    BoardScope? captured,
+    String? commandId,
+  }) => _commit(
+    playerId,
+    'Adjust summoning sickness',
+    (s, p) => _mutateTokenStep(
+      s,
+      p,
+      tokenId,
+      TokenStep(TokenStepKind.summoningSick, delta),
+    ),
+    captured: captured,
+    commandId: commandId,
+  );
+
+  Future<void> stepToken(
+    String playerId,
+    String tokenId,
+    TokenStep step, {
+    BoardScope? captured,
+    String? commandId,
+  }) => switch (step.kind) {
+    TokenStepKind.quantity => changeQuantity(
+      playerId,
+      tokenId,
+      step.delta,
+      captured: captured,
+      commandId: commandId,
+    ),
+    TokenStepKind.total => adjustTokenTotal(
+      playerId,
+      tokenId,
+      step.delta,
+      captured: captured,
+      commandId: commandId,
+    ),
+    TokenStepKind.tapped => tapTokens(
+      playerId,
+      tokenId,
+      step.delta,
+      captured: captured,
+      commandId: commandId,
+    ),
+    TokenStepKind.summoningSick => adjustSummoningSickness(
+      playerId,
+      tokenId,
+      step.delta,
+      captured: captured,
+      commandId: commandId,
+    ),
+    TokenStepKind.counter => counter(
+      playerId,
+      tokenId,
+      step.counterName!,
+      step.delta,
+      captured: captured,
+      commandId: commandId,
+    ),
+  };
+
+  void _mutateTokenStep(
+    GameSession s,
+    PlayerState p,
+    String tokenId,
+    TokenStep step,
+  ) {
+    final t = _token(p, tokenId);
+    switch (step.kind) {
+      case TokenStepKind.quantity:
+        _mutateQuantity(s, p, tokenId, step.delta);
+      case TokenStepKind.total:
+        _mutateTotal(p, tokenId, step.delta);
+      case TokenStepKind.tapped:
+        if (_emblem(t)) throw StateError('Emblems do not tap.');
+        t.tapped = (t.tapped + step.delta).clamp(0, t.amount);
+      case TokenStepKind.summoningSick:
+        t.summoningSick = (t.summoningSick + step.delta).clamp(0, t.amount);
+      case TokenStepKind.counter:
+        _mutateCounter(s, p, tokenId, step.counterName!, step.delta);
+    }
+  }
 
   Future<void> editToken(
     String playerId,
@@ -611,26 +799,15 @@ class BoardService {
     String playerId,
     String tokenId,
     String counterName,
-    int delta,
-  ) => _commit(
+    int delta, {
+    BoardScope? captured,
+    String? commandId,
+  }) => _commit(
     playerId,
     '$counterName ${delta >= 0 ? '+' : ''}$delta',
-    (s, p) {
-      final t = _token(p, tokenId);
-      if (counterName.trim().isEmpty) {
-        throw const FormatException('Name the counter');
-      }
-      _applyCounter(
-        t,
-        counterName,
-        delta > 0
-            ? _rules(
-                s,
-                playerId,
-              ).calculateCounterAmount(delta, isPlusOne: counterName == '+1/+1')
-            : delta,
-      );
-    },
+    (s, p) => _mutateCounter(s, p, tokenId, counterName, delta),
+    captured: captured,
+    commandId: commandId,
     groupKey: 'counter:$tokenId:$counterName:${delta.sign}',
     delta: delta,
     effectiveDelta: (before, after) =>
@@ -644,6 +821,29 @@ class BoardService {
         ),
     describeDelta: (actual) => '$counterName ${actual >= 0 ? '+' : ''}$actual',
   );
+
+  void _mutateCounter(
+    GameSession s,
+    PlayerState p,
+    String tokenId,
+    String counterName,
+    int delta,
+  ) {
+    final t = _token(p, tokenId);
+    if (counterName.trim().isEmpty) {
+      throw const FormatException('Name the counter');
+    }
+    _applyCounter(
+      t,
+      counterName,
+      delta > 0
+          ? _rules(
+              s,
+              p.id,
+            ).calculateCounterAmount(delta, isPlusOne: counterName == '+1/+1')
+          : delta,
+    );
+  }
 
   int _counterBalance(TokenState token, String name) => switch (name) {
     '+1/+1' => token.plusOneCounters - token.minusOneCounters,
