@@ -213,6 +213,8 @@ class TableArtwork extends StatelessWidget {
 
 /// The same joined, readable surface is shared by tokens and utilities.
 class TableArtworkSurface extends StatelessWidget {
+  static const defaultShade = Color(0x99000000);
+  final Color artworkShade;
   final String? url;
   final Widget child;
   final String style;
@@ -226,6 +228,7 @@ class TableArtworkSurface extends StatelessWidget {
     this.style = 'full',
     this.expanded = false,
     this.shadeArtwork = true,
+    this.artworkShade = defaultShade,
     // Preserve the art's aspect ratio while filling tall as well as wide
     // cards. Fit-width alone leaves bands above and below landscape art.
     this.artworkFit = BoxFit.cover,
@@ -264,8 +267,7 @@ class TableArtworkSurface extends StatelessWidget {
                       )
                     else
                       TableArtwork(url: url, crop: true, fit: artworkFit),
-                    if (shadeArtwork)
-                      const ColoredBox(color: Color(0x99000000)),
+                    if (shadeArtwork) ColoredBox(color: artworkShade),
                   ],
                 ),
               ),

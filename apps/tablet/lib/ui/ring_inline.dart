@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../domain/table_state.dart';
 import '../features/ring_service.dart';
+import 'utility_art_caption.dart';
 
 /// Ring progress is independent of an optional bearer label in its details.
 class RingInline extends StatelessWidget {
@@ -18,29 +19,38 @@ class RingInline extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (RingService.stage(utility) == 0)
-        Text(
-          'Next temptation: ${RingService.reminders.first}',
-          key: ValueKey('ring-next-ability-${utility.id}'),
-          style: const TextStyle(fontSize: 12),
-        )
-      else
-        for (var i = 0; i < RingService.stage(utility); i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              '${i + 1}. ${RingService.reminders[i]}',
-              key: ValueKey('ring-active-ability-${utility.id}-$i'),
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-      if (RingService.bearer(utility).isNotEmpty)
-        Text(
-          'Bearer: ${RingService.bearer(utility)}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12),
+      UtilityArtCaption(
+        onArtwork: utility.displayedArtworkUrl != null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (RingService.stage(utility) == 0)
+              Text(
+                'Next temptation: ${RingService.reminders.first}',
+                key: ValueKey('ring-next-ability-${utility.id}'),
+                style: const TextStyle(fontSize: 12),
+              )
+            else
+              for (var i = 0; i < RingService.stage(utility); i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '${i + 1}. ${RingService.reminders[i]}',
+                    key: ValueKey('ring-active-ability-${utility.id}-$i'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+            if (RingService.bearer(utility).isNotEmpty)
+              Text(
+                'Bearer: ${RingService.bearer(utility)}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+          ],
         ),
+      ),
       LayoutBuilder(
         builder: (context, bounds) {
           final button = FilledButton.tonal(

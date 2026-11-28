@@ -25,6 +25,7 @@ import 'gesture_total.dart';
 import 'table_mana_icons.dart';
 import 'biohazard_icon.dart';
 import 'ring_inline.dart';
+import 'utility_art_caption.dart';
 import 'commander_ledger.dart';
 import 'utility_inline_actions.dart';
 
@@ -3062,9 +3063,11 @@ class _UtilityRowState extends State<_UtilityRow> {
       player.mana[type] ?? 0,
     );
     final mana = utility.kind == 'mana_pool' || utility.kind == 'mana';
-    final hideCompactTitle =
+    final minimalTracker =
         utility.kind == UtilityState.prowessKind ||
         utility.kind == UtilityState.speedKind;
+    final hideCompactTitle = minimalTracker && phone;
+    final onArtwork = utility.displayedArtworkUrl != null;
     final step = (utility.configuration['tapIncrement'] as num?)?.toInt() ?? 1;
     final actionOnly = utility.configuration['actionOnly'] == true;
     final hasInlineAction =
@@ -3166,6 +3169,12 @@ class _UtilityRowState extends State<_UtilityRow> {
           ),
           child: _ArtworkSurface(
             url: utility.displayedArtworkUrl,
+            // Free the illustration from the heavy full-card scrim once its
+            // text has local backing. Action utilities can also expose
+            // unplated secondary actions and notices, so retain their scrim.
+            artworkShade: UtilityInlineActions.labels.containsKey(utility.kind)
+                ? TableArtworkSurface.defaultShade
+                : const Color(0x55000000),
             child: Stack(
               children: [
                 Padding(
@@ -3202,22 +3211,24 @@ class _UtilityRowState extends State<_UtilityRow> {
                                       vertical: 10,
                                     ),
                                     alignment: AlignmentDirectional.centerStart,
-                                    // Keep the artwork/details target discoverable
-                                    // and named for assistive technology without
-                                    // printing a title over these compact cards.
-                                    child: hideCompactTitle
-                                        ? Icon(
-                                            Icons.open_in_full,
-                                            size: 15,
-                                            color: color,
-                                          )
-                                        : Text(
-                                            utility.name,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13,
+                                    // The compact phone tracker is icon-only;
+                                    // shared table seats need visible names.
+                                    child: UtilityArtCaption(
+                                      onArtwork: onArtwork,
+                                      child: hideCompactTitle
+                                          ? Icon(
+                                              Icons.open_in_full,
+                                              size: 15,
+                                              color: color,
+                                            )
+                                          : Text(
+                                              utility.name,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13,
+                                              ),
                                             ),
-                                          ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -3342,17 +3353,20 @@ class _UtilityRowState extends State<_UtilityRow> {
                               );
                             },
                           ),
-                        if (!hideCompactTitle &&
+                        if (!minimalTracker &&
                             utility.displayedDescription.isNotEmpty &&
                             utility.kind != 'the_ring')
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: ManaText(
-                              utility.displayedDescription,
-                              key: ValueKey(
-                                'utility-description-${utility.id}',
+                            child: UtilityArtCaption(
+                              onArtwork: onArtwork,
+                              child: ManaText(
+                                utility.displayedDescription,
+                                key: ValueKey(
+                                  'utility-description-${utility.id}',
+                                ),
+                                style: TextStyle(fontSize: 12, color: color),
                               ),
-                              style: const TextStyle(fontSize: 12),
                             ),
                           ),
                         if (utility.kind == 'the_ring')
@@ -3454,17 +3468,24 @@ class _ArtworkSurface extends StatelessWidget {
   final Color? tint;
   final Widget child;
   final BoxFit artworkFit;
+  final Color artworkShade;
   const _ArtworkSurface({
     super.key,
     this.url,
     this.tint,
     required this.child,
     this.artworkFit = BoxFit.cover,
+    this.artworkShade = TableArtworkSurface.defaultShade,
   });
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: tint ?? Theme.of(context).colorScheme.surfaceContainerLow,
-    child: TableArtworkSurface(url: url, artworkFit: artworkFit, child: child),
+    child: TableArtworkSurface(
+      url: url,
+      artworkFit: artworkFit,
+      artworkShade: artworkShade,
+      child: child,
+    ),
   );
 }
 

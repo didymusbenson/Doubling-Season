@@ -5,8 +5,6 @@ extension _GamePages on _TableWorkspaceState {
     final player = p;
     if (player == null) return _list([const Text('Select a player first.')]);
     return _list([
-      ..._playerCommanderContent(player),
-      const SizedBox(height: 12),
       ..._playerAppearanceContent(player),
       const SizedBox(height: 16),
       _button(
@@ -16,7 +14,7 @@ extension _GamePages on _TableWorkspaceState {
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Summoning sickness'),
+        title: const Text('Track Summoning Sickness'),
         value: player.summoningSicknessEnabled,
         onChanged: _working
             ? null
@@ -409,78 +407,89 @@ extension _GamePages on _TableWorkspaceState {
     final profile = c.profile(player.seatId);
     return [
       _gameGrid([
-        _gamePanel('Name & color', [
-          _input(
-            'profile.name',
-            'Player name',
-            initial: profile.name,
-            live: true,
-            onCommitWithOriginal: (value, original) async {
-              final name = value.trim();
-              if (name.isEmpty) {
-                throw const FormatException('Enter a player name.');
-              }
-              return c.updateState('Rename seat', (state) {
-                final target = state.profiles.firstWhere(
-                  (s) => s.id == player.seatId,
-                );
-                if (target.name != original.trim() && target.name != name) {
-                  throw StateError(
-                    'This name changed in another view. Edit your retained draft to confirm it before saving.',
-                  );
-                }
-                target.name = name;
-              });
-            },
-          ),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final color in [
-                0xffd7bd78,
-                0xff83b7ce,
-                0xffb498ca,
-                0xff92bc91,
-                0xffd28f80,
-                0xffb2b5c1,
-                0xffe6ba89,
-                0xff8bc8bf,
-              ])
-                Semantics(
-                  label: 'Seat color ${color.toRadixString(16)}',
-                  button: true,
-                  selected: profile.color == color,
-                  child: InkWell(
-                    onTap: () => _run(
-                      () => c.updateState(
-                        'Change seat color',
-                        (state) =>
-                            state.profiles
-                                    .firstWhere((s) => s.id == player.seatId)
-                                    .color =
-                                color,
-                      ),
-                    ),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: Color(color),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: profile.color == color
-                              ? Colors.white
-                              : Colors.transparent,
-                          width: 4,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _gamePanel('Name & color', [
+              _input(
+                'profile.name',
+                'Player name',
+                initial: profile.name,
+                live: true,
+                onCommitWithOriginal: (value, original) async {
+                  final name = value.trim();
+                  if (name.isEmpty) {
+                    throw const FormatException('Enter a player name.');
+                  }
+                  return c.updateState('Rename seat', (state) {
+                    final target = state.profiles.firstWhere(
+                      (s) => s.id == player.seatId,
+                    );
+                    if (target.name != original.trim() && target.name != name) {
+                      throw StateError(
+                        'This name changed in another view. Edit your retained draft to confirm it before saving.',
+                      );
+                    }
+                    target.name = name;
+                  });
+                },
+              ),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final color in [
+                    0xffd7bd78,
+                    0xff83b7ce,
+                    0xffb498ca,
+                    0xff92bc91,
+                    0xffd28f80,
+                    0xffb2b5c1,
+                    0xffe6ba89,
+                    0xff8bc8bf,
+                  ])
+                    Semantics(
+                      label: 'Seat color ${color.toRadixString(16)}',
+                      button: true,
+                      selected: profile.color == color,
+                      child: InkWell(
+                        onTap: () => _run(
+                          () => c.updateState(
+                            'Change seat color',
+                            (state) =>
+                                state.profiles
+                                        .firstWhere(
+                                          (s) => s.id == player.seatId,
+                                        )
+                                        .color =
+                                    color,
+                          ),
+                        ),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: Color(color),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: profile.color == color
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              width: 4,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
-          ),
-        ]),
+                ],
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: _playerPartnerToggle(player),
+            ),
+          ],
+        ),
         _gamePanel('Life artwork', [
           Semantics(
             image: true,
@@ -575,27 +584,25 @@ extension _GamePages on _TableWorkspaceState {
     ];
   }
 
-  List<Widget> _playerCommanderContent(PlayerState player) => [
-    _PartnerToggle(
-      enabled: c.session.hasPartner(player.id),
-      busy: _working || _closing || _navigating,
-      blockReason: () => c.partnerToggleBlockReason(player.id),
-      onChange: (value, showGuidance) => _run(() async {
-        String? blocked;
-        final saved = await c.setHasPartner(
-          player.id,
-          value,
-          onBlocked: (reason) {
-            blocked = reason;
-            showGuidance(reason);
-          },
-        );
-        // Only the typed, expected guard is local. Storage/scope failures still
-        // return false to the existing workspace/global error handling.
-        return blocked == null ? saved : null;
-      }),
-    ),
-  ];
+  Widget _playerPartnerToggle(PlayerState player) => _PartnerToggle(
+    enabled: c.session.hasPartner(player.id),
+    busy: _working || _closing || _navigating,
+    blockReason: () => c.partnerToggleBlockReason(player.id),
+    onChange: (value, showGuidance) => _run(() async {
+      String? blocked;
+      final saved = await c.setHasPartner(
+        player.id,
+        value,
+        onBlocked: (reason) {
+          blocked = reason;
+          showGuidance(reason);
+        },
+      );
+      // Only the typed, expected guard is local. Storage/scope failures still
+      // return false to the existing workspace/global error handling.
+      return blocked == null ? saved : null;
+    }),
+  );
 
   String _nameForPlayer(String id) {
     for (final player in c.session.players) {
