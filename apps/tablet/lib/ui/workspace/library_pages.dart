@@ -644,14 +644,18 @@ extension _LibraryPages on _TableWorkspaceState {
     for (final option in options) {
       if ((option['artist'] as String? ?? '').isEmpty) {
         final match = known
-            ?.where((art) => art.url == option['url'])
+            ?.where(
+              (art) => ScryfallArtworkUrl.samePrinting(art.url, option['url']),
+            )
             .firstOrNull;
         if (match != null) option['artist'] = match.artist;
       }
     }
     final previewing = candidate.text.isNotEmpty;
     final shown = previewing ? candidate.text : utility.artworkUrl;
-    final current = options.where((art) => art['url'] == shown).firstOrNull;
+    final current = options
+        .where((art) => ScryfallArtworkUrl.samePrinting(art['url'], shown))
+        .firstOrNull;
     final artist = previewing
         ? candidateArtist.text
         : current?['artist'] as String?;
@@ -723,7 +727,11 @@ extension _LibraryPages on _TableWorkspaceState {
                 final savedOptions = options
                     .map((art) => Map<String, dynamic>.from(art))
                     .toList();
-                if (!savedOptions.any((art) => art['url'] == url)) {
+                if (!savedOptions.any(
+                  (art) =>
+                      art['url'] is String &&
+                      ScryfallArtworkUrl.equivalent(art['url'] as String, url),
+                )) {
                   savedOptions.add({
                     'url': url,
                     'set': candidateSet.text,

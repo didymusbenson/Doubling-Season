@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:doubling_season/models/token_definition.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import '../artwork_credit.dart';
 import 'package:doubling_season/database/counter_database.dart';
 import 'package:doubling_season/widgets/mana/mana_text.dart';

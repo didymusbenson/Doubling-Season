@@ -8,7 +8,7 @@ class RingService {
   static const bearerKey = 'ringBearer';
   static const maxTemptations = 1000000000;
   static const artworkUrl =
-      'https://cards.scryfall.io/large/front/7/2/7215460e-8c06-47d0-94e5-d1832d0218af.jpg';
+      'https://cards.scryfall.io/display/front/7/2/7215460e-8c06-47d0-94e5-d1832d0218af.webp';
   static const reminders = [
     'Legendary; cannot be blocked by creatures with greater power.',
     'When your bearer attacks, draw a card, then discard a card.',

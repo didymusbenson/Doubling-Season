@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -141,16 +142,22 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
     await _validate(art['url'] as String);
     if (mounted) {
       // Pasting a known printing URL must not lose its authoritative credit.
-      // Match only the exact source URL; do not infer an artist from provenance
-      // or download any additional image to recover metadata.
+      // Match the exact printing face across format changes; do not infer an
+      // artist from broader provenance or fetch extra images for metadata.
       final source = art['url'];
-      final known = <Map<String, dynamic>>[
-        ...widget.token.artworkOptions,
-        ...?widget.catalog
-            .byId(widget.token.definitionId)
-            ?.artwork
-            .map((variant) => variant.toJson()),
-      ].where((option) => option['url'] == source).toList();
+      final known =
+          <Map<String, dynamic>>[
+                ...widget.token.artworkOptions,
+                ...?widget.catalog
+                    .byId(widget.token.definitionId)
+                    ?.artwork
+                    .map((variant) => variant.toJson()),
+              ]
+              .where(
+                (option) =>
+                    ScryfallArtworkUrl.samePrinting(option['url'], source),
+              )
+              .toList();
       final providedArtist = (art['artist'] as String? ?? '').trim();
       final providedSet = (art['set'] as String? ?? '').trim();
       final knownArtist = known
@@ -205,7 +212,9 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
         : token.artworkOptions;
     final options = storedOptions.map((art) {
       final known = catalogOptions
-          .where((item) => item['url'] == art['url'])
+          .where(
+            (item) => ScryfallArtworkUrl.samePrinting(item['url'], art['url']),
+          )
           .firstOrNull;
       return <String, dynamic>{
         ...art,
@@ -220,7 +229,12 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
           'set': token.artworkSet,
           'artist':
               options
-                  .where((art) => art['url'] == token.artworkUrl)
+                  .where(
+                    (art) => ScryfallArtworkUrl.samePrinting(
+                      art['url'],
+                      token.artworkUrl,
+                    ),
+                  )
                   .map((art) => art['artist'])
                   .firstOrNull ??
               '',
@@ -421,7 +435,11 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
                               height: 108,
                               child: TableArtwork(url: art['url'] as String?),
                             ),
-                            if (art['url'] == token.artworkUrl)
+                            if (art['url'] is String &&
+                                ScryfallArtworkUrl.equivalent(
+                                  art['url'] as String,
+                                  token.artworkUrl,
+                                ))
                               const Positioned(
                                 right: 4,
                                 top: 4,

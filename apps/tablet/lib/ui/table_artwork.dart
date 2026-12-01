@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'dart:ui' as ui;
 import 'package:doubling_season/utils/artwork_manager.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import '../services/tablet_media_store.dart';
 import '../services/remote_artwork_byte_cache.dart';
 
@@ -14,7 +15,7 @@ class TableArtwork extends StatelessWidget {
 
   static Future<Uint8List> _fetchWebBytes(String source) async {
     final response = await http
-        .get(Uri.parse(source))
+        .get(Uri.parse(ScryfallArtworkUrl.normalize(source)))
         .timeout(const Duration(seconds: 20));
     final bytes = response.bodyBytes;
     if (response.statusCode != 200 ||
@@ -34,6 +35,7 @@ class TableArtwork extends StatelessWidget {
 
   /// Validate a new choice before replacing the currently saved artwork.
   static Future<Uint8List> validatedBytes(String source) async {
+    source = ScryfallArtworkUrl.normalize(source);
     Uint8List? bytes;
     if (source.startsWith('tablet-art:')) {
       bytes = await TabletMediaStore.read(source);
@@ -83,6 +85,7 @@ class TableArtwork extends StatelessWidget {
   }
 
   static Future<Uint8List?> _cached(String source) {
+    source = ScryfallArtworkUrl.normalize(source);
     final retry = _retryAfter[source];
     if (retry != null && DateTime.now().isAfter(retry)) {
       _downloads.remove(source);
@@ -145,7 +148,7 @@ class TableArtwork extends StatelessWidget {
       frameBuilder: frame,
       errorBuilder: (_, _, _) => fallback(),
     );
-    final source = url;
+    final source = url == null ? null : ScryfallArtworkUrl.normalize(url!);
     if (source == null || source.isEmpty) return fallback();
     if (source.startsWith('tablet-art:')) {
       return FutureBuilder<Uint8List?>(
