@@ -5,15 +5,13 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'scryfall_artwork_url.dart';
 
 /// Developer-only comparison modes for artwork shown by an expanded token.
 ///
 /// This is deliberately not persisted. The canonical URL remains the selected
 /// artwork identity regardless of which renderer is used for expansion.
-enum ExpandedArtworkRenderer {
-  canonical,
-  artCrop,
-}
+enum ExpandedArtworkRenderer { canonical, artCrop }
 
 /// The source and crop behavior selected for an artwork render.
 class ArtworkRenderSource {
@@ -39,36 +37,9 @@ class ArtworkManager {
   static const ExpandedArtworkRenderer expandedArtworkRenderer =
       ExpandedArtworkRenderer.artCrop;
 
-  /// Derives Scryfall's illustration-only source from a canonical large image.
-  ///
-  /// Only the exact, known Scryfall CDN URL shape is accepted. Custom artwork,
-  /// third-party hosts, non-HTTPS URLs, and future unknown URL shapes return
-  /// null and continue through the canonical renderer.
-  static String? deriveScryfallArtCropUrl(String canonicalUrl) {
-    final uri = Uri.tryParse(canonicalUrl);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host != 'cards.scryfall.io' ||
-        uri.userInfo.isNotEmpty ||
-        uri.port != 443 && uri.hasPort) {
-      return null;
-    }
-
-    final segments = uri.pathSegments;
-    if (segments.length != 5 ||
-        segments[0] != 'large' ||
-        (segments[1] != 'front' && segments[1] != 'back') ||
-        !RegExp(r'^[0-9a-f]$').hasMatch(segments[2]) ||
-        !RegExp(r'^[0-9a-f]$').hasMatch(segments[3]) ||
-        !RegExp(
-          r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$',
-        ).hasMatch(segments[4])) {
-      return null;
-    }
-
-    return uri.replace(
-        pathSegments: <String>['art_crop', ...segments.skip(1)]).toString();
-  }
+  /// Derives the illustration-only WebP source for either display format.
+  static String? deriveScryfallArtCropUrl(String canonicalUrl) =>
+      ScryfallArtworkUrl.artCrop(canonicalUrl);
 
   /// Selects an expanded-display source without mutating persisted artwork.
   static ArtworkRenderSource expandedRenderSource(
@@ -78,16 +49,13 @@ class ArtworkManager {
     if (renderer == ExpandedArtworkRenderer.artCrop) {
       final artCropUrl = deriveScryfallArtCropUrl(canonicalUrl);
       if (artCropUrl != null) {
-        return ArtworkRenderSource(
-          url: artCropUrl,
-          useCanonicalCrop: false,
-        );
+        return ArtworkRenderSource(url: artCropUrl, useCanonicalCrop: false);
       }
     }
 
     return ArtworkRenderSource(
-      url: canonicalUrl,
-      useCanonicalCrop: true,
+      url: ScryfallArtworkUrl.normalize(canonicalUrl),
+      useCanonicalCrop: !ScryfallArtworkUrl.isArtCrop(canonicalUrl),
     );
   }
 
@@ -99,10 +67,7 @@ class ArtworkManager {
     String canonicalUrl, {
     ExpandedArtworkRenderer renderer = expandedArtworkRenderer,
   }) async {
-    final candidate = expandedRenderSource(
-      canonicalUrl,
-      renderer: renderer,
-    );
+    final candidate = expandedRenderSource(canonicalUrl, renderer: renderer);
     if (kIsWeb) return candidate;
 
     if (candidate.useCanonicalCrop) {
@@ -111,15 +76,16 @@ class ArtworkManager {
       return candidate;
     }
 
-    final candidateFile = await getCachedArtworkFile(candidate.url) ??
+    final candidateFile =
+        await getCachedArtworkFile(candidate.url) ??
         await downloadArtwork(candidate.url);
     if (candidateFile != null) return candidate;
 
     await getCachedArtworkFile(canonicalUrl) ??
         await downloadArtwork(canonicalUrl);
     return ArtworkRenderSource(
-      url: canonicalUrl,
-      useCanonicalCrop: true,
+      url: ScryfallArtworkUrl.normalize(canonicalUrl),
+      useCanonicalCrop: !ScryfallArtworkUrl.isArtCrop(canonicalUrl),
     );
   }
 
@@ -128,7 +94,8 @@ class ArtworkManager {
     if (kIsWeb) {
       // Web doesn't support file system access
       throw UnsupportedError(
-          'File system caching not available on web platform');
+        'File system caching not available on web platform',
+      );
     }
 
     final appDir = await getApplicationSupportDirectory();
@@ -166,13 +133,19 @@ class ArtworkManager {
       return null;
     }
 
-    // Handle Scryfall URLs - check cache directory
+    // Look up original and equivalent URLs without deleting old files.
+    // Historical cache filenames end in .jpg; Flutter detects image type from
+    // the bytes. Retaining the convention also preserves early cached WebPs.
     final cacheDir = await getArtworkCacheDirectory();
-    final filename = _urlToFilename(url);
-    final file = File('${cacheDir.path}/$filename');
-
-    if (await file.exists()) {
-      return file;
+    final alias = ScryfallArtworkUrl.legacyAlias(url);
+    final urls = {
+      url,
+      ScryfallArtworkUrl.normalize(url),
+      if (alias != null) alias,
+    };
+    for (final candidate in urls) {
+      final file = File('${cacheDir.path}/${_urlToFilename(candidate)}');
+      if (await file.exists()) return file;
     }
 
     return null;
@@ -214,16 +187,19 @@ class ArtworkManager {
     final client = http.Client();
     try {
       // Download the image
-      final request = http.Request('GET', Uri.parse(url));
+      final requestUrl = ScryfallArtworkUrl.normalize(url);
+      final request = http.Request('GET', Uri.parse(requestUrl));
       request.headers['User-Agent'] = userAgent;
 
-      final streamedResponse =
-          await client.send(request).timeout(_downloadTimeout);
+      final streamedResponse = await client
+          .send(request)
+          .timeout(_downloadTimeout);
 
       if (streamedResponse.statusCode != 200) {
         if (kDebugMode) {
           print(
-              'Failed to download artwork: HTTP ${streamedResponse.statusCode}');
+            'Failed to download artwork: HTTP ${streamedResponse.statusCode}',
+          );
         }
         return null;
       }
@@ -240,8 +216,9 @@ class ArtworkManager {
 
       // Collect the response bytes
       final bytes = <int>[];
-      await for (var chunk
-          in streamedResponse.stream.timeout(_downloadTimeout)) {
+      await for (var chunk in streamedResponse.stream.timeout(
+        _downloadTimeout,
+      )) {
         if (bytes.length + chunk.length > _maxDownloadBytes) {
           return null;
         }
@@ -253,7 +230,7 @@ class ArtworkManager {
 
       // Save to cache
       final cacheDir = await getArtworkCacheDirectory();
-      final filename = _urlToFilename(url);
+      final filename = _urlToFilename(requestUrl);
       final file = File('${cacheDir.path}/$filename');
 
       await file.writeAsBytes(bytes);
@@ -480,7 +457,8 @@ class ArtworkManager {
       if (originalWidth <= maxDimension && originalHeight <= maxDimension) {
         originalImage.dispose();
         debugPrint(
-            'Image already within size limit: ${originalWidth}x$originalHeight');
+          'Image already within size limit: ${originalWidth}x$originalHeight',
+        );
         return imageFile;
       }
 
@@ -542,21 +520,13 @@ class ArtworkManager {
   /// This is applied on-the-fly during display, not during download
   static Map<String, double> getCropPercentages([String? artworkUrl]) {
     // Custom artwork should not be cropped (user already cropped it before upload)
-    if (artworkUrl != null && artworkUrl.startsWith('file://')) {
-      return {
-        'left': 0.0,
-        'right': 0.0,
-        'top': 0.0,
-        'bottom': 0.0,
-      };
+    if (artworkUrl != null &&
+        (artworkUrl.startsWith('file://') ||
+            ScryfallArtworkUrl.isArtCrop(artworkUrl))) {
+      return {'left': 0.0, 'right': 0.0, 'top': 0.0, 'bottom': 0.0};
     }
 
     // Scryfall artwork uses standard crop percentages
-    return {
-      'left': 0.088,
-      'right': 0.088,
-      'top': 0.145,
-      'bottom': 0.368,
-    };
+    return {'left': 0.088, 'right': 0.088, 'top': 0.145, 'bottom': 0.368};
   }
 }
