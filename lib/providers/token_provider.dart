@@ -716,7 +716,7 @@ class TokenProvider extends ChangeNotifier {
         if (!preferredArtwork.startsWith('file://') &&
             goblinDefinition.artwork.isNotEmpty) {
           final matchingArtwork = goblinDefinition.artwork.firstWhere(
-            (art) => ScryfallArtworkUrl.equivalent(art.url, preferredArtwork),
+            (art) => ScryfallArtworkUrl.samePrinting(art.url, preferredArtwork),
             orElse: () => goblinDefinition.artwork[0],
           );
           artworkSet = matchingArtwork.set;
