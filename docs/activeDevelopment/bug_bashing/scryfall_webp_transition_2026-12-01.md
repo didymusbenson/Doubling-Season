@@ -31,7 +31,7 @@ variants are not part of this change.
   are not rewritten. The historical old Rhys default JPEG constant remains
   only as the exact-match migration sentinel, not a newly requested URL.
 - Both token generation pipelines, 30 static Season utility artwork URLs,
-  and 26 custom token entries' artwork URLs move to the supported format.
+  and 26 artwork URLs across 24 custom token definitions move to the supported format.
   There were no retired URL literals in production code left except the
   historical sentinel. Main's older tablet utility defaults were converted
   separately as well.
@@ -46,8 +46,8 @@ variants are not part of this change.
 ## Validation
 
 - Dart/Flutter analyzer clean for the root app and for main's tablet app.
-- Local release web build of the root app succeeded with Flutter 3.41.2
-  (including the Wasm dry run).
+- Local release web builds of the root app and main's tablet app succeeded
+  with Flutter 3.41.2 (including both Wasm dry runs).
 - The eight shared native Flutter regression tests pass. They cover exact
   URL/face/query mapping, unrelated URLs and uploads, expanded crop
   derivation, credited old selections, clean stack compatibility, cold
