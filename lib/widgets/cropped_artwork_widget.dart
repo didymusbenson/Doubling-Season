@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../utils/scryfall_artwork_url.dart';
 
 /// Widget that displays cropped artwork based on image-relative crop percentages.
 ///
@@ -179,7 +180,7 @@ class _CroppedArtworkWidgetState extends State<CroppedArtworkWidget>
     if (!_usingFallback && widget.imageFile != null && !kIsWeb) {
       provider = FileImage(widget.imageFile!);
     } else {
-      provider = NetworkImage(source);
+      provider = NetworkImage(ScryfallArtworkUrl.normalize(source));
     }
 
     // ResizeImage participates in Flutter's global ImageCache. Identical card

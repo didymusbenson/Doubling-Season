@@ -87,7 +87,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'KLD',
               artist: 'Cliff Childs',
               url:
-                  'https://cards.scryfall.io/large/front/8/5/8542d37d-99cd-4b64-a524-94d2b2a4d9c3.jpg?1573516060'),
+                  'https://cards.scryfall.io/display/front/8/5/8542d37d-99cd-4b64-a524-94d2b2a4d9c3.webp?1573516060'),
         ],
       ),
       WidgetDefinition(
@@ -105,7 +105,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'ONE',
               artist: 'Artist unknown',
               url:
-                  'https://cards.scryfall.io/large/front/4/0/40255bfa-0004-45f1-a31b-17d385f09a95.jpg?1675957570'),
+                  'https://cards.scryfall.io/display/front/4/0/40255bfa-0004-45f1-a31b-17d385f09a95.webp?1675957570'),
         ],
       ),
       WidgetDefinition(
@@ -122,7 +122,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'PIP',
               artist: 'Skinnyelbows',
               url:
-                  'https://cards.scryfall.io/large/front/0/8/0886657d-afb0-4f1f-9af7-960724793077.jpg?1707358335'),
+                  'https://cards.scryfall.io/display/front/0/8/0886657d-afb0-4f1f-9af7-960724793077.webp?1707358335'),
         ],
       ),
       WidgetDefinition(
@@ -139,12 +139,12 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'PIP',
               artist: 'Rafater',
               url:
-                  'https://cards.scryfall.io/large/front/2/a/2a794202-875f-4397-a8de-9722c8d78448.jpg?1708711465'),
+                  'https://cards.scryfall.io/display/front/2/a/2a794202-875f-4397-a8de-9722c8d78448.webp?1708711465'),
           ArtworkVariant(
               set: 'NA',
               artist: 'Liz Leo',
               url:
-                  'https://cards.scryfall.io/large/front/a/4/a446b9f8-cb22-408a-93ff-bee44a0dccc0.jpg?1717192462'),
+                  'https://cards.scryfall.io/display/front/a/4/a446b9f8-cb22-408a-93ff-bee44a0dccc0.webp?1717192462'),
         ],
       ),
       WidgetDefinition(
@@ -161,7 +161,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'CM2',
               artist: 'Artist unknown',
               url:
-                  'https://cards.scryfall.io/large/front/1/3/1374bfa2-9714-486d-90aa-7a9b8d8ef3a8.jpg?1562871544'),
+                  'https://cards.scryfall.io/display/front/1/3/1374bfa2-9714-486d-90aa-7a9b8d8ef3a8.webp?1562871544'),
         ],
       ),
       WidgetDefinition(
@@ -178,7 +178,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: '2X2',
               artist: 'Donato Giancola',
               url:
-                  'https://cards.scryfall.io/large/front/e/c/ec17fa3c-9033-4eab-a236-3f0068595536.jpg?1674097527'),
+                  'https://cards.scryfall.io/display/front/e/c/ec17fa3c-9033-4eab-a236-3f0068595536.webp?1674097527'),
         ],
       ),
       WidgetDefinition(
@@ -195,7 +195,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'CMM',
               artist: 'Mike Bierek',
               url:
-                  'https://cards.scryfall.io/large/front/4/6/46ca0b66-a000-4483-b916-f5b89e710244.jpg?1689999818'),
+                  'https://cards.scryfall.io/display/front/4/6/46ca0b66-a000-4483-b916-f5b89e710244.webp?1689999818'),
         ],
       ),
 
@@ -212,22 +212,22 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'CN2',
               artist: 'Mike Bierek',
               url:
-                  'https://cards.scryfall.io/large/front/4/0/40b79918-22a7-4fff-82a6-8ebfe6e87185.jpg?1680498245'),
+                  'https://cards.scryfall.io/display/front/4/0/40b79918-22a7-4fff-82a6-8ebfe6e87185.webp?1680498245'),
           ArtworkVariant(
               set: 'FIC',
               artist: 'Nereida',
               url:
-                  'https://cards.scryfall.io/large/front/6/6/66f569e1-5a37-4801-be01-9c5d44a82427.jpg?1749245701'),
+                  'https://cards.scryfall.io/display/front/6/6/66f569e1-5a37-4801-be01-9c5d44a82427.webp?1749245701'),
           ArtworkVariant(
               set: 'OTC',
               artist: 'Volkan Baǵa',
               url:
-                  'https://cards.scryfall.io/large/front/9/7/97793b27-54d1-4870-9a86-680741ca8730.jpg?1712320267'),
+                  'https://cards.scryfall.io/display/front/9/7/97793b27-54d1-4870-9a86-680741ca8730.webp?1712320267'),
           ArtworkVariant(
               set: 'LTC',
               artist: 'Audrey Benjaminsen',
               url:
-                  'https://cards.scryfall.io/large/front/6/3/63455c28-3e53-45b1-8d0b-a5045dab1fb9.jpg?1686264959'),
+                  'https://cards.scryfall.io/display/front/6/3/63455c28-3e53-45b1-8d0b-a5045dab1fb9.webp?1686264959'),
         ],
       ),
       WidgetDefinition(
@@ -242,7 +242,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'VOW',
               artist: 'Johan Grenier',
               url:
-                  'https://cards.scryfall.io/large/front/d/c/dc26e13b-7a0f-4e7f-8593-4f22234f4517.jpg?1675457589'),
+                  'https://cards.scryfall.io/display/front/d/c/dc26e13b-7a0f-4e7f-8593-4f22234f4517.webp?1675457589'),
         ],
       ),
       WidgetDefinition(
@@ -257,7 +257,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'RIX',
               artist: 'Yeong-Hao Han',
               url:
-                  'https://cards.scryfall.io/large/front/b/a/ba64ed3e-93c5-406f-a38d-65cc68472122.jpg?1691108010'),
+                  'https://cards.scryfall.io/display/front/b/a/ba64ed3e-93c5-406f-a38d-65cc68472122.webp?1691108010'),
         ],
       ),
       WidgetDefinition(
@@ -272,7 +272,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'CLB',
               artist: 'Ioannis Fiore',
               url:
-                  'https://cards.scryfall.io/large/back/2/c/2c65185b-6cf0-451d-985e-56aa45d9a57d.jpg?1707897435'),
+                  'https://cards.scryfall.io/display/back/2/c/2c65185b-6cf0-451d-985e-56aa45d9a57d.webp?1707897435'),
         ],
       ),
 
@@ -292,17 +292,17 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'FDN',
               artist: 'Lie Setiawan',
               url:
-                  'https://cards.scryfall.io/large/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.jpg?1730632010'),
+                  'https://cards.scryfall.io/display/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.webp?1730632010'),
           ArtworkVariant(
               set: 'RVR',
               artist: 'Ai Nanahira',
               url:
-                  'https://cards.scryfall.io/large/front/8/0/8056ff64-1bd3-46ae-a0aa-c22305c2b654.jpg?1702429876'),
+                  'https://cards.scryfall.io/display/front/8/0/8056ff64-1bd3-46ae-a0aa-c22305c2b654.webp?1702429876'),
           ArtworkVariant(
               set: 'DDN',
               artist: 'Karl Kopinski',
               url:
-                  'https://cards.scryfall.io/large/front/5/a/5a04a833-0ccf-4f59-9d94-2018e2f220e0.jpg?1592754664'),
+                  'https://cards.scryfall.io/display/front/5/a/5a04a833-0ccf-4f59-9d94-2018e2f220e0.webp?1592754664'),
         ],
       ),
       WidgetDefinition(
@@ -320,17 +320,17 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'J25',
               artist: 'Viko Menezes',
               url:
-                  'https://cards.scryfall.io/large/front/0/c/0c7d8714-a0ef-4ae8-909b-60f3319c646c.jpg?1730487786'),
+                  'https://cards.scryfall.io/display/front/0/c/0c7d8714-a0ef-4ae8-909b-60f3319c646c.webp?1730487786'),
           ArtworkVariant(
               set: 'SLD',
               artist: 'Paolo Parente',
               url:
-                  'https://cards.scryfall.io/large/front/a/7/a762a954-1166-4c6c-bf87-0f68a5a24f3e.jpg?1759413223'),
+                  'https://cards.scryfall.io/display/front/a/7/a762a954-1166-4c6c-bf87-0f68a5a24f3e.webp?1759413223'),
           ArtworkVariant(
               set: 'WAR',
               artist: 'Mark Behm',
               url:
-                  'https://cards.scryfall.io/large/front/3/7/37ed04d3-cfa1-4778-aea6-b4c2c29e6e0a.jpg?1559959382'),
+                  'https://cards.scryfall.io/display/front/3/7/37ed04d3-cfa1-4778-aea6-b4c2c29e6e0a.webp?1559959382'),
         ],
       ),
       WidgetDefinition(
@@ -348,12 +348,12 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'INR',
               artist: 'Karl Kopinski',
               url:
-                  'https://cards.scryfall.io/large/front/5/2/5296e353-2efc-4d72-a877-7957eff630b9.jpg?1736467489'),
+                  'https://cards.scryfall.io/display/front/5/2/5296e353-2efc-4d72-a877-7957eff630b9.webp?1736467489'),
           ArtworkVariant(
               set: 'SLD',
               artist: 'Stephen Andrade',
               url:
-                  'https://cards.scryfall.io/large/front/3/e/3ebdc35c-019d-41d9-aff7-b317246aefb1.jpg?1744789847'),
+                  'https://cards.scryfall.io/display/front/3/e/3ebdc35c-019d-41d9-aff7-b317246aefb1.webp?1744789847'),
         ],
       ),
       WidgetDefinition(
@@ -371,12 +371,12 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'SLD',
               artist: 'Ben Millar',
               url:
-                  'https://cards.scryfall.io/large/front/5/f/5f0d37b6-c092-439b-ba8e-e297ad35f155.jpg?1758777214'),
+                  'https://cards.scryfall.io/display/front/5/f/5f0d37b6-c092-439b-ba8e-e297ad35f155.webp?1758777214'),
           ArtworkVariant(
               set: 'MH2',
               artist: 'Campbell White',
               url:
-                  'https://cards.scryfall.io/large/front/b/6/b67c27f1-12d1-4c48-9e22-31c43a9ecbbc.jpg?1681082373'),
+                  'https://cards.scryfall.io/display/front/b/6/b67c27f1-12d1-4c48-9e22-31c43a9ecbbc.webp?1681082373'),
         ],
       ),
       WidgetDefinition(
@@ -395,12 +395,12 @@ class WidgetDatabase extends ChangeNotifier {
               set: '2XM',
               artist: 'Steve Prescott',
               url:
-                  'https://cards.scryfall.io/large/front/b/9/b91dadcb-31e9-43b0-b425-c9311af3e9d7.jpg?1783930128'),
+                  'https://cards.scryfall.io/display/front/b/9/b91dadcb-31e9-43b0-b425-c9311af3e9d7.webp?1783930128'),
           ArtworkVariant(
               set: 'TLE',
               artist: 'Viacom',
               url:
-                  'https://cards.scryfall.io/large/front/e/b/ebcf9ad6-5c1c-4b12-9778-2b9338bf49aa.jpg?1783904844'),
+                  'https://cards.scryfall.io/display/front/e/b/ebcf9ad6-5c1c-4b12-9778-2b9338bf49aa.webp?1783904844'),
         ],
       ),
       WidgetDefinition(
@@ -418,7 +418,7 @@ class WidgetDatabase extends ChangeNotifier {
               set: 'FDN',
               artist: 'Milivoj Ćeran',
               url:
-                  'https://cards.scryfall.io/large/front/9/f/9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12.jpg?1730488646'),
+                  'https://cards.scryfall.io/display/front/9/f/9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12.webp?1730488646'),
         ],
       ),
       WidgetDefinition(
@@ -437,12 +437,12 @@ class WidgetDatabase extends ChangeNotifier {
               set: '2XM',
               artist: 'Daarken',
               url:
-                  'https://cards.scryfall.io/large/front/2/5/25eff27a-eb58-4a95-b2df-4a341cf9bef6.jpg?1783930137'),
+                  'https://cards.scryfall.io/display/front/2/5/25eff27a-eb58-4a95-b2df-4a341cf9bef6.webp?1783930137'),
           ArtworkVariant(
               set: 'C18',
               artist: 'Daarken',
               url:
-                  'https://cards.scryfall.io/large/front/c/8/c8f6fd4d-7761-482c-a641-97eab1553e6a.jpg?1783934329'),
+                  'https://cards.scryfall.io/display/front/c/8/c8f6fd4d-7761-482c-a641-97eab1553e6a.webp?1783934329'),
         ],
       ),
     ];

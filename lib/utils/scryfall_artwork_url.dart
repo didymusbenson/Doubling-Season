@@ -37,7 +37,7 @@ class ScryfallArtworkUrl {
       )
       .toString();
 
-  /// The supported replacement for an exact legacy display or art-crop URL.
+  /// The supported replacement for an exact retiring image URL.
   /// Already-current URLs and unknown formats are returned verbatim.
   static String normalize(String url) {
     final parsed = _parse(url);
@@ -45,6 +45,8 @@ class ScryfallArtworkUrl {
     final (uri, match) = parsed;
     if (match[6] != 'jpg') return url;
     return switch (match[1]) {
+      'small' => _replace(uri, match, 'thumb', 'webp'),
+      'border_crop' => _replace(uri, match, 'crop', 'webp'),
       'large' => _replace(uri, match, 'display', 'webp'),
       'art_crop' => _replace(uri, match, 'art', 'webp'),
       _ => url,
@@ -59,6 +61,8 @@ class ScryfallArtworkUrl {
     final (uri, match) = parsed;
     if (match[6] != 'webp') return null;
     return switch (match[1]) {
+      'thumb' => _replace(uri, match, 'small', 'jpg'),
+      'crop' => _replace(uri, match, 'border_crop', 'jpg'),
       'display' => _replace(uri, match, 'large', 'jpg'),
       'art' => _replace(uri, match, 'art_crop', 'jpg'),
       _ => null,

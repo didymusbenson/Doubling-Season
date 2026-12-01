@@ -6,12 +6,13 @@ import '../models/item.dart';
 import '../utils/constants.dart';
 import '../services/board_order_persistence.dart';
 import '../utils/artwork_manager.dart';
+import '../utils/scryfall_artwork_url.dart';
 import '../utils/game_events.dart';
 
 const _rhysOldDefaultArtworkUrl =
     'https://cards.scryfall.io/large/front/e/b/ebcf9ad6-5c1c-4b12-9778-2b9338bf49aa.jpg?1783904844';
 const _rhysNewDefaultArtworkUrl =
-    'https://cards.scryfall.io/large/front/b/9/b91dadcb-31e9-43b0-b425-c9311af3e9d7.jpg?1783930128';
+    'https://cards.scryfall.io/display/front/b/9/b91dadcb-31e9-43b0-b425-c9311af3e9d7.webp?1783930128';
 
 class TrackerProvider extends ChangeNotifier {
   late Box<TrackerWidget> _trackersBox;
@@ -113,7 +114,7 @@ class TrackerProvider extends ChangeNotifier {
         ),
         ArtworkVariant(
           set: 'TLE',
-          url: _rhysOldDefaultArtworkUrl,
+          url: ScryfallArtworkUrl.normalize(_rhysOldDefaultArtworkUrl),
           artist: 'Viacom',
         ),
       ];
