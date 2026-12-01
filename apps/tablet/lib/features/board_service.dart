@@ -293,7 +293,7 @@ class BoardService {
     String? selectedSet = artworkSet;
     if (selectedSet == null && art != null) {
       for (final variant in d.artwork) {
-        if (ScryfallArtworkUrl.equivalent(variant.url, art)) {
+        if (ScryfallArtworkUrl.samePrinting(variant.url, art)) {
           selectedSet = variant.set;
           break;
         }
