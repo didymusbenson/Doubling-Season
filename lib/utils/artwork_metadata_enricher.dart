@@ -1,20 +1,13 @@
 import '../models/token_definition.dart';
+import 'scryfall_artwork_url.dart';
 
 class ArtworkMetadataEnricher {
   const ArtworkMetadataEnricher._();
 
   /// Metadata identity only. Never rewrite stored URLs or cache keys. Preserve
   /// the face so the two sides of a card cannot borrow each other's credit.
-  static String identity(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri?.host == 'cards.scryfall.io') {
-      final match = RegExp(
-        r'^/[^/]+/(front|back)/[0-9a-f]/[0-9a-f]/([0-9a-f-]{36})\.(jpg|png)$',
-      ).firstMatch(uri!.path);
-      if (match != null) return 'scryfall:${match[1]}:${match[2]}';
-    }
-    return url;
-  }
+  static String identity(String url) =>
+      ScryfallArtworkUrl.printingIdentity(url);
 
   static bool needsArtistMetadata(List<ArtworkVariant>? variants) =>
       variants?.any(
@@ -44,7 +37,7 @@ class ArtworkMetadataEnricher {
     final saved = [...existing];
     if (selectedUrl != null &&
         selectedUrl.isNotEmpty &&
-        !saved.any((v) => v.url == selectedUrl)) {
+        !saved.any((v) => ScryfallArtworkUrl.equivalent(v.url, selectedUrl))) {
       saved.add(ArtworkVariant(set: selectedSet ?? '', url: selectedUrl));
     }
     final merged = <ArtworkVariant>[];

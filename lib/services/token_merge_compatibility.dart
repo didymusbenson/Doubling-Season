@@ -1,4 +1,5 @@
 import '../models/item.dart';
+import '../utils/scryfall_artwork_url.dart';
 
 /// Canonical clean-stack compatibility used by token-creation and copy flows.
 class TokenMergeCompatibility {
@@ -25,7 +26,7 @@ class TokenMergeCompatibility {
       item.colors == colors &&
       item.type == type &&
       item.abilities == abilities &&
-      item.artworkUrl == artworkUrl;
+      ScryfallArtworkUrl.equivalent(item.artworkUrl, artworkUrl);
 
   static bool canMerge(
     Item item, {

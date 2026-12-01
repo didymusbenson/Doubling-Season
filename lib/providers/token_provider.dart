@@ -6,6 +6,7 @@ import '../models/item.dart';
 import '../models/token_definition.dart';
 import '../utils/artwork_manager.dart';
 import '../utils/artwork_preference_manager.dart';
+import '../utils/scryfall_artwork_url.dart';
 import '../utils/constants.dart';
 import '../services/board_order_persistence.dart';
 import '../utils/game_events.dart';
@@ -715,7 +716,7 @@ class TokenProvider extends ChangeNotifier {
         if (!preferredArtwork.startsWith('file://') &&
             goblinDefinition.artwork.isNotEmpty) {
           final matchingArtwork = goblinDefinition.artwork.firstWhere(
-            (art) => art.url == preferredArtwork,
+            (art) => ScryfallArtworkUrl.equivalent(art.url, preferredArtwork),
             orElse: () => goblinDefinition.artwork[0],
           );
           artworkSet = matchingArtwork.set;

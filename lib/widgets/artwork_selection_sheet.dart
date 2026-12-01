@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import '../models/token_definition.dart';
 import '../utils/artwork_manager.dart';
+import '../utils/scryfall_artwork_url.dart';
 import '../utils/artwork_credit_resolver.dart';
 import '../utils/artwork_preference_manager.dart';
 import 'artwork_credit_caption.dart';
@@ -235,7 +236,8 @@ class _ArtworkSelectionSheetState extends State<ArtworkSelectionSheet> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
                                   child: Image.network(
-                                    widget.currentArtworkUrl!,
+                                    ScryfallArtworkUrl.normalize(
+                                      widget.currentArtworkUrl!),
                                     width: 80,
                                     height: 112,
                                     fit: BoxFit.cover,
@@ -466,7 +468,7 @@ class _ArtworkOption extends StatelessWidget {
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: Image.network(
-                      variant.url,
+                      ScryfallArtworkUrl.normalize(variant.url),
                       fit: BoxFit.cover,
                       width: double.infinity,
                       errorBuilder: (_, __, ___) => Container(
@@ -548,7 +550,7 @@ class _ArtworkConfirmationDialog extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
-                  variant.url,
+                  ScryfallArtworkUrl.normalize(variant.url),
                   fit: BoxFit.contain,
                   height: 400,
                   loadingBuilder: (context, child, loadingProgress) {

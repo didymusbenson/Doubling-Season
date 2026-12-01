@@ -2,6 +2,7 @@ import '../database/token_database.dart';
 import '../models/token_definition.dart' show ArtworkVariant;
 import '../providers/rules_provider.dart';
 import '../utils/artwork_preference_manager.dart';
+import '../utils/scryfall_artwork_url.dart';
 
 class ResolvedTokenArtwork {
   final String? url;
@@ -35,7 +36,7 @@ class TokenResultArtworkResolver {
       url = preferred;
       if (!preferred.startsWith('file://') && definition.artwork.isNotEmpty) {
         final match = definition.artwork.firstWhere(
-          (art) => art.url == preferred,
+          (art) => ScryfallArtworkUrl.equivalent(art.url, preferred),
           orElse: () => definition.artwork.first,
         );
         set = match.set;
