@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Set
 from urllib.request import urlopen, Request
 from email.utils import formatdate, parsedate_to_datetime
+from scryfall_artwork_urls import normalize_scryfall_artwork_url
 
 MTGJSON_URL = "https://mtgjson.com/api/v5/AllPrintings.json.xz"
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "mtgjson_cache")
@@ -101,7 +102,7 @@ def build_scryfall_url(scryfall_id: str) -> str:
     if not scryfall_id:
         return ''
     front = scryfall_id[:2]
-    return f"https://cards.scryfall.io/large/front/{front[0]}/{front[1]}/{scryfall_id}.jpg"
+    return f"https://cards.scryfall.io/display/front/{front[0]}/{front[1]}/{scryfall_id}.webp"
 
 
 def extract_tokens(all_printings: dict) -> List[Dict]:
@@ -206,7 +207,7 @@ def clean_and_dedup(tokens: List[Dict]) -> List[Dict]:
 
         # Collect artwork (dedup by URL)
         for art in token.get('artwork', []):
-            url = art.get('url', '')
+            url = normalize_scryfall_artwork_url(art.get('url', ''))
             if url and url not in token_groups[unique_key]['artwork']:
                 token_groups[unique_key]['artwork'][url] = {
                     'set': art['set'],
