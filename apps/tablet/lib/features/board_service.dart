@@ -1051,7 +1051,10 @@ class BoardService {
                 candidate.colors == source.colors &&
                 candidate.type == source.type &&
                 candidate.abilities == source.abilities &&
-                ScryfallArtworkUrl.equivalent(candidate.artworkUrl, source.artworkUrl)) {
+                ScryfallArtworkUrl.equivalent(
+                  candidate.artworkUrl,
+                  source.artworkUrl,
+                )) {
               existing = candidate;
               break;
             }
@@ -1153,7 +1156,10 @@ class BoardService {
       p.artPreferences.remove(t.definitionId);
     } else {
       p.artPreferences[t.definitionId] = url;
-      if (!t.artworkOptions.any((a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, url))) {
+      final known = t.artworkOptions
+          .where((a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, url))
+          .firstOrNull;
+      if (known == null) {
         t.artworkOptions.add({
           'url': url,
           'set': set ?? 'Custom',
@@ -1163,6 +1169,19 @@ class BoardService {
                   ? 'user uploaded'
                   : ''),
         });
+      } else {
+        // Preserve the original URL and authoritative saved credit. Fill
+        // missing metadata when a freshly selected equivalent is credited.
+        if ((known['artist'] as String? ?? '').trim().isEmpty &&
+            artist != null &&
+            artist.trim().isNotEmpty) {
+          known['artist'] = artist;
+        }
+        if ((known['set'] as String? ?? '').trim().isEmpty &&
+            set != null &&
+            set.trim().isNotEmpty) {
+          known['set'] = set;
+        }
       }
     }
   }, captured: captured);
@@ -1787,7 +1806,9 @@ class BoardService {
             (a) => Map<String, dynamic>.from(a as Map),
           ),
         );
-        if (!options.any((a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, artworkUrl))) {
+        if (!options.any(
+          (a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, artworkUrl),
+        )) {
           options.add({
             'url': artworkUrl,
             'set': 'Custom',

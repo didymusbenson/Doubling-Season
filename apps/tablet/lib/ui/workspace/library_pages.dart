@@ -425,12 +425,15 @@ extension _LibraryPages on _TableWorkspaceState {
     final url = utility.displayedArtworkUrl;
     final saved = (utility.configuration['artworkOptions'] as List? ?? [])
         .whereType<Map>()
-        .where((art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, url))
+        .where((art) => sameArtworkPrinting(art['url'] as String?, url))
         .firstOrNull;
     final savedArtist = (saved?['artist'] as String?)?.trim() ?? '';
     final artist = savedArtist.isNotEmpty
         ? savedArtist
-        : definition?.artwork.where((a) => ScryfallArtworkUrl.equivalent(a.url, url)).firstOrNull?.artist;
+        : definition?.artwork
+              .where((a) => sameArtworkPrinting(a.url, url))
+              .firstOrNull
+              ?.artist;
     Future<void> edit() async {
       await _directQueue;
       if (await _flushInline() && mounted && !_closing) {
@@ -1131,7 +1134,9 @@ extension _LibraryPages on _TableWorkspaceState {
         continue;
       }
       if ((option['artist'] as String? ?? '').isEmpty) {
-        final match = known?.where((art) => ScryfallArtworkUrl.equivalent(art.url, url)).firstOrNull;
+        final match = known
+            ?.where((art) => sameArtworkPrinting(art.url, url))
+            .firstOrNull;
         if (match != null) option['artist'] = match.artist;
       }
       options.add(option);
@@ -1141,12 +1146,21 @@ extension _LibraryPages on _TableWorkspaceState {
         ?.where((art) => ScryfallArtworkUrl.equivalent(art.url, catalogUrl))
         .firstOrNull;
     if (catalogDefault != null &&
-        !options.any((art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, catalogDefault.url))) {
+        !options.any(
+          (art) => ScryfallArtworkUrl.equivalent(
+            art['url'] as String?,
+            catalogDefault.url,
+          ),
+        )) {
       options.insert(0, catalogDefault.toJson());
     }
     final previewing = candidate.text.isNotEmpty;
     final shown = previewing ? candidate.text : utility.displayedArtworkUrl;
-    final current = options.where((art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, shown)).firstOrNull;
+    final current = options
+        .where(
+          (art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, shown),
+        )
+        .firstOrNull;
     final artist = previewing
         ? candidateArtist.text
         : current?['artist'] as String?;
@@ -1212,7 +1226,10 @@ extension _LibraryPages on _TableWorkspaceState {
                 final savedOptions = options
                     .map((art) => Map<String, dynamic>.from(art))
                     .toList();
-                if (!savedOptions.any((art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, url))) {
+                if (!savedOptions.any(
+                  (art) =>
+                      ScryfallArtworkUrl.equivalent(art['url'] as String?, url),
+                )) {
                   savedOptions.add({
                     'url': url,
                     'set': candidateSet.text,

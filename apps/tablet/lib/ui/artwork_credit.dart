@@ -1,5 +1,14 @@
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import 'package:doubling_season/widgets/artwork_credit_caption.dart';
 import 'package:flutter/material.dart';
+
+/// A known Scryfall printing keeps its credit across crop/display formats,
+/// but opposite faces and unrelated image URLs must not borrow that credit.
+bool sameArtworkPrinting(String? first, String? second) =>
+    first != null &&
+    second != null &&
+    ScryfallArtworkUrl.printingIdentity(first) ==
+        ScryfallArtworkUrl.printingIdentity(second);
 
 String tabletArtworkArtist(String? url, String? artist) {
   if (url?.startsWith('tablet-art:') == true ||

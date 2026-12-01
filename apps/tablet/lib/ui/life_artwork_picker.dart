@@ -80,12 +80,17 @@ class _LifeArtworkPickerState extends State<LifeArtworkPicker> {
   void initState() {
     super.initState();
     query = widget.queryController ?? TextEditingController();
-    candidate = ScryfallArtworkUrl.equivalent(widget.initialCandidate, widget.current)
+    candidate =
+        ScryfallArtworkUrl.equivalent(widget.initialCandidate, widget.current)
         ? null
         : widget.initialCandidate;
     if (candidate != null) {
       definition = widget.catalog.tokens
-          .where((token) => token.artwork.any((art) => ScryfallArtworkUrl.equivalent(art.url, candidate)))
+          .where(
+            (token) => token.artwork.any(
+              (art) => ScryfallArtworkUrl.equivalent(art.url, candidate),
+            ),
+          )
           .firstOrNull;
       variant = definition?.artwork
           .where((art) => ScryfallArtworkUrl.equivalent(art.url, candidate))
@@ -427,7 +432,10 @@ class _LifeArtworkPickerState extends State<LifeArtworkPicker> {
                                 url: art.url,
                                 artist: art.artist,
                               ),
-                              if (ScryfallArtworkUrl.equivalent(art.url, widget.current))
+                              if (ScryfallArtworkUrl.equivalent(
+                                art.url,
+                                widget.current,
+                              ))
                                 const Text('Current artwork'),
                             ],
                           ),

@@ -66,9 +66,11 @@ class PresetService {
     final identities = <TokenState>[];
     final tokens = <Map<String, dynamic>>[];
     for (final t in p.tokens) {
-      if (!identities.any((saved) =>
-          saved.definitionId == t.definitionId &&
-          ScryfallArtworkUrl.equivalent(saved.artworkUrl, t.artworkUrl))) {
+      if (!identities.any(
+        (saved) =>
+            saved.definitionId == t.definitionId &&
+            ScryfallArtworkUrl.equivalent(saved.artworkUrl, t.artworkUrl),
+      )) {
         identities.add(t);
         tokens.add(_tokenTemplate(t));
       }
