@@ -11,6 +11,7 @@ from urllib.request import urlopen
 from typing import Dict, List, Optional, Set
 from collections import defaultdict
 import os
+from scryfall_artwork_urls import normalize_scryfall_artwork_url
 
 def fetch_xml_data(url: str) -> str:
     """Fetch XML data from the given URL."""
@@ -84,7 +85,7 @@ def parse_token_xml(xml_content: str) -> List[Dict]:
             if pic_url and set_code:
                 artwork.append({
                     'set': set_code.strip(),
-                    'url': pic_url.strip()
+                    'url': normalize_scryfall_artwork_url(pic_url.strip())
                 })
 
         # Create token data
@@ -152,8 +153,9 @@ def clean_token_data(tokens: List[Dict]) -> List[Dict]:
 
         # Add artwork URLs (use dict to deduplicate by URL, store set code as value)
         for art in token.get('artwork', []):
-            if art['url'] not in token_groups[unique_key]['artwork']:
-                token_groups[unique_key]['artwork'][art['url']] = art['set']
+            url = normalize_scryfall_artwork_url(art['url'])
+            if url not in token_groups[unique_key]['artwork']:
+                token_groups[unique_key]['artwork'][url] = art['set']
 
     # Second pass: create final token list with popularity
     cleaned_tokens = []

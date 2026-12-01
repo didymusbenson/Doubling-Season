@@ -1,7 +1,7 @@
 {
-  "version": 17,
-  "sha256": "8877a52b55a9e09503087cfe7625c8873b0e2795d0855fb6c09d7aac10c1a008",
-  "size": 906752,
-  "updated": "2026-11-23",
+  "version": 18,
+  "sha256": "e9158d243a8816f498980e8c3dbb3fd8628c711aa8151a92a39835cd981f451f",
+  "size": 916163,
+  "updated": "2026-12-01",
   "min_app_version": "1.9.0"
 }
