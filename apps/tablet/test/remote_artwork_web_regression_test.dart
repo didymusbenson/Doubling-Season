@@ -56,7 +56,23 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.image, isA<MemoryImage>());
     expect(identical((image.image as MemoryImage).bytes, decoded), isTrue);
-    expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+    // Decode completion happens outside fake test time on CanvasKit. Pump
+    // until the decoded image reaches the render object, with a bounded wait.
+    for (
+      var i = 0;
+      i < 60 && tester.widget<RawImage>(find.byType(RawImage)).image == null;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    expect(
+      tester.widget<RawImage>(find.byType(RawImage)).image,
+      isNotNull,
+      reason: 'Validated WebP bytes must reach the painted image.',
+    );
     await tester.pumpWidget(view());
     await tester.pumpAndSettle();
     expect(

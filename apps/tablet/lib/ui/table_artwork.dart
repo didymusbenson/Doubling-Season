@@ -97,7 +97,11 @@ class TableArtwork extends StatelessWidget {
       _remoteCache.evict(source);
       if (!kIsWeb &&
           (source.startsWith('https://') || source.startsWith('http://'))) {
-        await ArtworkManager.deleteCachedArtwork(source);
+        // The byte cache fetched the normalized URL; remove that exact
+        // corrupt candidate before looking up the legacy disk alias.
+        await ArtworkManager.deleteCachedArtwork(
+          ScryfallArtworkUrl.normalize(source),
+        );
       }
       rethrow;
     }

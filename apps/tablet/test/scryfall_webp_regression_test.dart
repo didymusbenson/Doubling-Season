@@ -99,6 +99,26 @@ void main() {
       final newValidated = await TableArtwork.validatedBytes(_display);
       expect(oldValidated, jpeg);
       expect(identical(oldValidated, newValidated), isTrue);
+      // A corrupt modern cache must not delete a valid historical JPEG when
+      // validating a legacy selection. Use a separate stable cache-buster.
+      final oldCorruptCase = '$_legacy&corrupt-case';
+      final newCorruptCase = '$_display&corrupt-case';
+      final oldFile = File(
+        '${cached.path}/${md5.convert(utf8.encode(oldCorruptCase))}.jpg',
+      );
+      final newFile = File(
+        '${cached.path}/${md5.convert(utf8.encode(newCorruptCase))}.jpg',
+      );
+      await oldFile.writeAsBytes(jpeg);
+      await newFile.writeAsBytes([0, 1, 2]);
+      await expectLater(
+        TableArtwork.validatedBytes(oldCorruptCase),
+        throwsA(anything),
+      );
+      expect(await oldFile.exists(), isTrue);
+      expect(await newFile.exists(), isFalse);
+      expect(await TableArtwork.validatedBytes(oldCorruptCase), jpeg);
+
       final cropValidated = await TableArtwork.validatedBytes(_legacyCrop);
       expect(cropValidated, webp);
       expect(
