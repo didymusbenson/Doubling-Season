@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 
 /// Bounded immutable remote bytes, shared by validation and presentation.
 /// Failures stay bounded too; retry is explicit or after the cooldown on a
@@ -18,7 +19,8 @@ class RemoteArtworkByteCache {
   final Map<String, Future<Uint8List>> _loads = {};
   final Map<String, DateTime> _failures = {};
   final Map<String, Uint8List> _resolved = {};
-  String _key(String source, String? fallback) => '$source|${fallback ?? ''}';
+  String _key(String source, String? fallback) =>
+      '${ScryfallArtworkUrl.normalize(source)}|${fallback == null ? '' : ScryfallArtworkUrl.normalize(fallback)}';
   int get cachedCount => _loads.length;
   bool failed(String source) => _failures.containsKey(_key(source, null));
 
@@ -39,6 +41,10 @@ class RemoteArtworkByteCache {
     String? fallback,
     bool retry = false,
   }) {
+    // Fetch and cache the modern transport URL. The native ArtworkManager
+    // can also find legacy JPEG disk-cache aliases for offline boards.
+    source = ScryfallArtworkUrl.normalize(source);
+    fallback = fallback == null ? null : ScryfallArtworkUrl.normalize(fallback);
     final key = _key(source, fallback);
     final failedAt = _failures[key];
     if (retry ||

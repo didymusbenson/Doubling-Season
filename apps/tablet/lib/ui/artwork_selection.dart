@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -163,7 +164,8 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
     await _validate(art['url'] as String);
     if (mounted) {
       // Pasting a known printing URL must not lose its authoritative credit.
-      // Match only the exact source URL; do not infer an artist from provenance
+      // Match the selected source, including its equivalent Scryfall WebP URL;
+      // do not infer an artist from provenance
       // or download any additional image to recover metadata.
       final source = art['url'];
       final known = <Map<String, dynamic>>[
@@ -172,7 +174,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
             .byId(widget.token.definitionId)
             ?.artwork
             .map((variant) => variant.toJson()),
-      ].where((option) => option['url'] == source).toList();
+      ].where((option) => ScryfallArtworkUrl.equivalent(option['url'] as String?, source as String?)).toList();
       final providedArtist = (art['artist'] as String? ?? '').trim();
       final providedSet = (art['set'] as String? ?? '').trim();
       final knownArtist = known
@@ -227,7 +229,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
         : token.artworkOptions;
     final options = storedOptions.map((art) {
       final known = catalogOptions
-          .where((item) => item['url'] == art['url'])
+          .where((item) => ScryfallArtworkUrl.equivalent(item['url'] as String?, art['url'] as String?))
           .firstOrNull;
       return <String, dynamic>{
         ...art,
@@ -242,7 +244,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
           'set': token.artworkSet,
           'artist':
               options
-                  .where((art) => art['url'] == token.artworkUrl)
+                  .where((art) => ScryfallArtworkUrl.equivalent(art['url'] as String?, token.artworkUrl))
                   .map((art) => art['artist'])
                   .firstOrNull ??
               '',
@@ -443,7 +445,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
                               height: 108,
                               child: TableArtwork(url: art['url'] as String?),
                             ),
-                            if (art['url'] == token.artworkUrl)
+                            if (ScryfallArtworkUrl.equivalent(art['url'] as String?, token.artworkUrl))
                               const Positioned(
                                 right: 4,
                                 top: 4,

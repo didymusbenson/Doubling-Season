@@ -1,4 +1,5 @@
 import 'package:doubling_season/models/token_definition.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import 'package:flutter/material.dart';
 
 import '../services/tablet_catalog.dart';
@@ -79,15 +80,15 @@ class _LifeArtworkPickerState extends State<LifeArtworkPicker> {
   void initState() {
     super.initState();
     query = widget.queryController ?? TextEditingController();
-    candidate = widget.initialCandidate == widget.current
+    candidate = ScryfallArtworkUrl.equivalent(widget.initialCandidate, widget.current)
         ? null
         : widget.initialCandidate;
     if (candidate != null) {
       definition = widget.catalog.tokens
-          .where((token) => token.artwork.any((art) => art.url == candidate))
+          .where((token) => token.artwork.any((art) => ScryfallArtworkUrl.equivalent(art.url, candidate)))
           .firstOrNull;
       variant = definition?.artwork
-          .where((art) => art.url == candidate)
+          .where((art) => ScryfallArtworkUrl.equivalent(art.url, candidate))
           .firstOrNull;
     }
     _lastQuery = query.text;
@@ -426,7 +427,7 @@ class _LifeArtworkPickerState extends State<LifeArtworkPicker> {
                                 url: art.url,
                                 artist: art.artist,
                               ),
-                              if (art.url == widget.current)
+                              if (ScryfallArtworkUrl.equivalent(art.url, widget.current))
                                 const Text('Current artwork'),
                             ],
                           ),

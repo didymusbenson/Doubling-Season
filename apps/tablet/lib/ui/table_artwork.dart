@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'dart:ui' as ui;
 import 'package:doubling_season/utils/artwork_manager.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import '../services/tablet_media_store.dart';
 import '../services/remote_artwork_byte_cache.dart';
 
@@ -40,7 +41,7 @@ class TableArtwork extends StatelessWidget {
 
   static Future<Uint8List> _fetchWebBytes(String source) async {
     final response = await http
-        .get(Uri.parse(source))
+        .get(Uri.parse(ScryfallArtworkUrl.normalize(source)))
         .timeout(const Duration(seconds: 20));
     final bytes = response.bodyBytes;
     if (response.statusCode != 200 ||
@@ -144,9 +145,10 @@ class TableArtwork extends StatelessWidget {
         return memory(_inline(source));
       }
       if (source.startsWith('http://') || source.startsWith('https://')) {
+        final canonical = ScryfallArtworkUrl.normalize(source);
         final display = crop
-            ? (ArtworkManager.deriveScryfallArtCropUrl(source) ?? source)
-            : source;
+            ? (ArtworkManager.deriveScryfallArtCropUrl(canonical) ?? canonical)
+            : canonical;
         return StatefulBuilder(
           builder: (context, setState) {
             Widget status(bool failed) {
@@ -167,10 +169,10 @@ class TableArtwork extends StatelessWidget {
                     child: IconButton(
                       icon: const Icon(Icons.broken_image_outlined),
                       onPressed: () => setState(() {
-                        for (final url in {display, source}) {
+                        for (final url in {display, canonical}) {
                           _remoteCache.evict(url);
                         }
-                        _remoteCache.evict(display, fallback: source);
+                        _remoteCache.evict(display, fallback: canonical);
                       }),
                     ),
                   ),
@@ -187,14 +189,14 @@ class TableArtwork extends StatelessWidget {
               errorBuilder: (_, _, _) => status(true),
             );
             return FutureBuilder<Uint8List>(
-              key: ValueKey('remote-art:$display|$source'),
+              key: ValueKey('remote-art:$display|$canonical'),
               initialData: _remoteCache.peek(
                 display,
-                fallback: display == source ? null : source,
+                fallback: display == canonical ? null : canonical,
               ),
               future: _remoteCache.load(
                 display,
-                fallback: display == source ? null : source,
+                fallback: display == canonical ? null : canonical,
               ),
               builder: (context, snapshot) {
                 if (snapshot.hasData) return loaded(snapshot.data!);

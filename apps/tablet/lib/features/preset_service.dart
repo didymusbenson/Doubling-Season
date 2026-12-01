@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:doubling_season/database/widget_database.dart';
 import 'package:doubling_season/models/token_definition.dart';
 import 'package:doubling_season/utils/decklist_parser.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import '../domain/table_state.dart';
 import '../domain/table_controller.dart';
 import '../services/tablet_catalog.dart';
@@ -62,10 +63,13 @@ class PresetService {
       throw const FormatException('Give the setup a name');
     }
     final p = controller.player(playerId);
-    final identities = <String>{};
+    final identities = <TokenState>[];
     final tokens = <Map<String, dynamic>>[];
     for (final t in p.tokens) {
-      if (identities.add('${t.definitionId}|${t.artworkUrl}')) {
+      if (!identities.any((saved) =>
+          saved.definitionId == t.definitionId &&
+          ScryfallArtworkUrl.equivalent(saved.artworkUrl, t.artworkUrl))) {
+        identities.add(t);
         tokens.add(_tokenTemplate(t));
       }
     }

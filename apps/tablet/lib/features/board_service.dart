@@ -5,6 +5,7 @@ import 'package:doubling_season/models/widget_definition.dart';
 import 'package:doubling_season/providers/rules_provider.dart'
     show TokenCreationResult;
 import 'package:doubling_season/utils/constants.dart';
+import 'package:doubling_season/utils/scryfall_artwork_url.dart';
 import '../domain/table_controller.dart';
 import '../domain/table_state.dart';
 import '../services/scoped_rules_calculator.dart';
@@ -250,7 +251,7 @@ class BoardService {
       a.colors == b.colors &&
       a.type == b.type &&
       a.abilities == b.abilities &&
-      a.artworkUrl == b.artworkUrl &&
+      ScryfallArtworkUrl.equivalent(a.artworkUrl, b.artworkUrl) &&
       _clean(a) &&
       _clean(b);
   TokenDefinition definition(TokenState t) => TokenDefinition(
@@ -292,7 +293,7 @@ class BoardService {
     String? selectedSet = artworkSet;
     if (selectedSet == null && art != null) {
       for (final variant in d.artwork) {
-        if (variant.url == art) {
+        if (ScryfallArtworkUrl.equivalent(variant.url, art)) {
           selectedSet = variant.set;
           break;
         }
@@ -1050,7 +1051,7 @@ class BoardService {
                 candidate.colors == source.colors &&
                 candidate.type == source.type &&
                 candidate.abilities == source.abilities &&
-                candidate.artworkUrl == source.artworkUrl) {
+                ScryfallArtworkUrl.equivalent(candidate.artworkUrl, source.artworkUrl)) {
               existing = candidate;
               break;
             }
@@ -1152,7 +1153,7 @@ class BoardService {
       p.artPreferences.remove(t.definitionId);
     } else {
       p.artPreferences[t.definitionId] = url;
-      if (!t.artworkOptions.any((a) => a['url'] == url)) {
+      if (!t.artworkOptions.any((a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, url))) {
         t.artworkOptions.add({
           'url': url,
           'set': set ?? 'Custom',
@@ -1525,13 +1526,13 @@ class BoardService {
             set: 'MSH',
             artist: 'Kim Dingwall',
             url:
-                'https://cards.scryfall.io/large/front/d/8/d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef.jpg?1783902911',
+                'https://cards.scryfall.io/display/front/d/8/d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef.webp?1783902911',
           ),
           ArtworkVariant(
             set: 'MSH',
             artist: 'Swayart',
             url:
-                'https://cards.scryfall.io/large/front/e/f/ef518e5b-7942-4e66-aee0-a1c2aa1f9754.jpg?1783902847',
+                'https://cards.scryfall.io/display/front/e/f/ef518e5b-7942-4e66-aee0-a1c2aa1f9754.webp?1783902847',
           ),
         ],
       ),
@@ -1786,7 +1787,7 @@ class BoardService {
             (a) => Map<String, dynamic>.from(a as Map),
           ),
         );
-        if (!options.any((a) => a['url'] == artworkUrl)) {
+        if (!options.any((a) => ScryfallArtworkUrl.equivalent(a['url'] as String?, artworkUrl))) {
           options.add({
             'url': artworkUrl,
             'set': 'Custom',
