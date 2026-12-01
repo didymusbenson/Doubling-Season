@@ -36,7 +36,7 @@ class TokenResultArtworkResolver {
       url = preferred;
       if (!preferred.startsWith('file://') && definition.artwork.isNotEmpty) {
         final match = definition.artwork.firstWhere(
-          (art) => ScryfallArtworkUrl.equivalent(art.url, preferred),
+          (art) => ScryfallArtworkUrl.samePrinting(art.url, preferred),
           orElse: () => definition.artwork.first,
         );
         set = match.set;

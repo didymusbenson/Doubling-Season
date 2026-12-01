@@ -96,6 +96,13 @@ class ScryfallArtworkUrl {
     return a.$1.path == b.$1.path;
   }
 
+  /// Safe comparison for artist and set lookup. Unlike a render-selection
+  /// match, an illustration crop may share the same printing face.
+  static bool samePrinting(Object? first, Object? second) =>
+      first is String &&
+      second is String &&
+      printingIdentity(first) == printingIdentity(second);
+
   /// Artist metadata is shared across render variants, but never across faces.
   static String printingIdentity(String url) {
     final parsed = _parse(url);
