@@ -162,21 +162,24 @@ void main() {
     await tester.ensureVisible(detail);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: detail, matching: find.text('Speed')),
-      findsNothing,
+      find.descendant(of: detail, matching: find.text('Speed')).hitTestable(),
+      findsOneWidget,
     );
     expect(
       find.descendant(of: detail, matching: find.byIcon(Icons.open_in_full)),
-      findsOneWidget,
+      findsNothing,
     );
     expect(byControlLabel('Speed, details and actions'), findsOneWidget);
-    await tester.tap(
-      find.descendant(of: detail, matching: find.byIcon(Icons.open_in_full)),
-    );
+    await tester.tap(find.descendant(of: detail, matching: find.text('Speed')));
 
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('utility-detail-speed')), findsOneWidget);
-    expect(find.text('Speed'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('utility-panel-title')))
+          .data,
+      'Speed',
+    );
     final expanded = find.byWidgetPredicate(
       (widget) => widget is HalfStepper && widget.label == 'Value',
     );
@@ -212,7 +215,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets(
-    'compact Prowess hides its visual title without affecting Storm or details',
+    'compact Prowess shows its title without affecting Storm or details',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -237,8 +240,10 @@ void main() {
       await tester.ensureVisible(detail);
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: detail, matching: find.text('Prowess')),
-        findsNothing,
+        find
+            .descendant(of: detail, matching: find.text('Prowess'))
+            .hitTestable(),
+        findsOneWidget,
       );
       expect(find.text('Storm'), findsOneWidget);
       expect(byControlLabel('Prowess, details and actions'), findsOneWidget);
@@ -264,18 +269,21 @@ void main() {
         find.descendant(of: surface, matching: find.text('4')),
         findsOneWidget,
       );
-      final icon = find.descendant(
-        of: detail,
-        matching: find.byIcon(Icons.open_in_full),
-      );
-      await tester.ensureVisible(icon);
-      await tester.tap(icon);
+      final title = find.descendant(of: detail, matching: find.text('Prowess'));
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      await tester.tap(detail);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('utility-detail-prowess')),
         findsOneWidget,
       );
-      expect(find.text('Prowess'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('utility-panel-title')))
+            .data,
+        'Prowess',
+      );
       await tester.tap(byControlLabel('Close workspace'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());

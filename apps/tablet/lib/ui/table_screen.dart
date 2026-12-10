@@ -3082,7 +3082,6 @@ class _UtilityRowState extends State<_UtilityRow> {
     final minimalTracker =
         utility.kind == UtilityState.prowessKind ||
         utility.kind == UtilityState.speedKind;
-    final hideCompactTitle = minimalTracker && phone;
     final onArtwork = utility.displayedArtworkUrl != null;
     final step = (utility.configuration['tapIncrement'] as num?)?.toInt() ?? 1;
     final actionOnly = utility.configuration['actionOnly'] == true;
@@ -3121,14 +3120,7 @@ class _UtilityRowState extends State<_UtilityRow> {
         // the same line in a mini landscape lane; wrap for text scaling.
         final narrowValue =
             constraints.maxWidth <
-            (prowess
-                ? 160 +
-                      (hideCompactTitle
-                          ? 20
-                          : MediaQuery.textScalerOf(context).scale(50))
-                : hideCompactTitle
-                ? 175
-                : 210);
+            (prowess ? 160 + MediaQuery.textScalerOf(context).scale(50) : 210);
         final stepperWidth = speed ? 126.0 : 90.0;
         final narrowToggle = toggle && constraints.maxWidth < 260;
         final toggleControl = Switch(
@@ -3238,23 +3230,16 @@ class _UtilityRowState extends State<_UtilityRow> {
                                       vertical: 10,
                                     ),
                                     alignment: AlignmentDirectional.centerStart,
-                                    // The compact phone tracker is icon-only;
-                                    // shared table seats need visible names.
+                                    // Keep tracker names visible at every seat size.
                                     child: UtilityArtCaption(
                                       onArtwork: onArtwork,
-                                      child: hideCompactTitle
-                                          ? Icon(
-                                              Icons.open_in_full,
-                                              size: 15,
-                                              color: color,
-                                            )
-                                          : Text(
-                                              utility.name,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 13,
-                                              ),
-                                            ),
+                                      child: Text(
+                                        utility.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
