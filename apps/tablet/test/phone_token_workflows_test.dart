@@ -13,7 +13,15 @@ final _clue = TokenDefinition(
   type: 'Artifact — Clue',
   abilities: '{2}, Sacrifice this token: Draw a card.',
   popularity: 1,
-  artwork: [],
+  artwork: [
+    ArtworkVariant(
+      set: 'QA',
+
+      url:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK7sAAAAASUVORK5CYII=',
+      artist: 'Example Artist',
+    ),
+  ],
 );
 final _knight = TokenDefinition(
   name: 'Knight',
@@ -62,6 +70,41 @@ void main() {
     return f;
   }
 
+  Future<void> showSearchItem(WidgetTester t, Finder item) async {
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const PageStorageKey('token-search-results')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    if (item.evaluate().isEmpty) {
+      await t.scrollUntilVisible(item, 95, scrollable: scrollable);
+    } else if (item.hitTestable().evaluate().isEmpty) {
+      await t.ensureVisible(item);
+    }
+    await t.pumpAndSettle();
+    if (item.hitTestable().evaluate().isEmpty) {
+      await t.drag(
+        find.byKey(const PageStorageKey('token-search-results')),
+        const Offset(0, -100),
+      );
+      await t.pumpAndSettle();
+    }
+  }
+
+  Future<void> selectClue(WidgetTester t) async {
+    final result = find.widgetWithText(ListTile, 'Clue');
+    if (result.hitTestable().evaluate().isEmpty) {
+      await t.drag(
+        find.byKey(const PageStorageKey('token-search-results')),
+        const Offset(0, -125),
+      );
+      await t.pumpAndSettle();
+    }
+    await t.tap(result.hitTestable());
+    await t.pumpAndSettle();
+  }
+
   for (final size in [
     const Size(320, 568),
     const Size(375, 667),
@@ -69,10 +112,7 @@ void main() {
   ]) {
     testWidgets('phone Create stays reachable on entry at $size', (t) async {
       final f = await open(t, size, player: 2);
-      final clue = find.text('Clue');
-      await t.ensureVisible(clue);
-      await t.tap(clue);
-      await t.pumpAndSettle();
+      await selectClue(t);
       expect(find.byKey(const ValueKey('phone-create-footer')), findsOneWidget);
       expect(find.text('Create tokens').hitTestable(), findsOneWidget);
       expect(find.textContaining('Seat 3'), findsOneWidget);
@@ -84,6 +124,83 @@ void main() {
       await t.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets(
+    'crop thumbnail opens a separate preview and preserves creation',
+    (t) async {
+      final f = await open(t, const Size(375, 667));
+      await selectClue(t);
+      final thumbnail = find.byKey(
+        const ValueKey('phone-create-art-thumbnail'),
+      );
+      expect(thumbnail.hitTestable(), findsOneWidget);
+      expect(t.getSize(thumbnail).height, inInclusiveRange(44, 56));
+      expect(find.text('Create tokens').hitTestable(), findsOneWidget);
+      await t.tap(find.text('Create tapped'));
+      await t.pumpAndSettle();
+      await t.tap(thumbnail);
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('creation-token-artwork')),
+        findsOneWidget,
+      );
+      expect(find.text('Example Artist'), findsOneWidget);
+      expect(f.controller.session.players.first.tokens, isEmpty);
+      await t.tap(find.byTooltip('Close artwork'));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('creation-token-artwork')),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithText(SwitchListTile, 'Create tapped'),
+        findsOneWidget,
+      );
+      expect(
+        t
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'Create tapped'),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('Create tokens').hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.tap(byControlLabel('Close workspace'));
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('expanded filter groups keep a gap before Custom token', (
+    t,
+  ) async {
+    await open(t, const Size(320, 568));
+    await t.tap(find.text('Type & color filters'));
+    await t.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('phone-token-filter-panel'));
+    final custom = find.byKey(const ValueKey('custom-token-action'));
+    expect(find.text('Type'), findsOneWidget);
+    expect(find.text('Color'), findsOneWidget);
+    expect(
+      t.getTopLeft(custom).dy - t.getBottomLeft(panel).dy,
+      greaterThanOrEqualTo(12),
+    );
+    final colorless = find.byKey(const ValueKey('token-color-filter-C'));
+    await showSearchItem(t, colorless);
+    await t.tap(colorless);
+    await t.pumpAndSettle();
+    final clear = find.text('Clear filters');
+    await showSearchItem(t, clear);
+    await t.tap(clear);
+    await t.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    expect(clear, findsNothing);
+    expect(t.takeException(), isNull);
+    await t.tap(byControlLabel('Close workspace'));
+    await t.pumpAndSettle();
+    await t.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'phone browsing destinations are visible and filters stay in All',
@@ -99,7 +216,7 @@ void main() {
       await t.tap(find.text('Type & color filters'));
       await t.pumpAndSettle();
       final colorless = find.byKey(const ValueKey('token-color-filter-C'));
-      await t.ensureVisible(colorless);
+      await showSearchItem(t, colorless);
       await t.tap(colorless);
       await t.pumpAndSettle();
       expect(find.text('Clear filters'), findsOneWidget);
@@ -122,6 +239,7 @@ void main() {
       await t.tap(all);
       await t.pumpAndSettle();
       expect(find.text('Clear filters'), findsOneWidget);
+      await showSearchItem(t, find.text('Clear filters'));
       await t.tap(find.text('Clear filters'));
       await t.pumpAndSettle();
       expect(find.text('Knight · 2/2'), findsOneWidget);

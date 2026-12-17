@@ -288,9 +288,20 @@ extension _TokenPages on _TableWorkspaceState {
             Flexible(
               child: _list([
                 _tokenSearchBack(),
-                _section(
-                  token.name,
-                  detail: '${token.pt} ${token.cleanType}'.trim(),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (artwork != null) ...[
+                      _phoneArtworkThumbnail(token.name, artwork),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: _section(
+                        token.name,
+                        detail: '${token.pt} ${token.cleanType}'.trim(),
+                      ),
+                    ),
+                  ],
                 ),
                 _tokenQuantityControl(quantity),
                 SwitchListTile(
@@ -303,57 +314,6 @@ extension _TokenPages on _TableWorkspaceState {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ManaText(token.abilities),
-                  ),
-                if (artwork != null)
-                  ExpansionTile(
-                    key: PageStorageKey('creation-full-art-${token.id}'),
-                    tilePadding: EdgeInsets.zero,
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: SizedBox(
-                        width: 32,
-                        height: 44,
-                        child: TableArtwork(
-                          url: artwork.url,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    title: const Text('Card artwork'),
-                    children: [
-                      Center(
-                        child: SizedBox(
-                          width: 140,
-                          child: Column(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8.4),
-                                child: AspectRatio(
-                                  aspectRatio: 5 / 7,
-                                  child: TableArtwork(
-                                    key: const ValueKey(
-                                      'creation-token-artwork',
-                                    ),
-                                    url: artwork.url,
-                                    fit: BoxFit.contain,
-                                    showLoadStatus: true,
-                                    placeholder: const Icon(
-                                      Icons.image_outlined,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              TabletArtworkCredit(
-                                key: const ValueKey('creation-artwork-credit'),
-                                url: artwork.url,
-                                artist: artwork.artist,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
               ]),
             ),
@@ -427,6 +387,100 @@ extension _TokenPages on _TableWorkspaceState {
     );
   }
 
+  Widget _phoneArtworkThumbnail(String name, ArtworkVariant artwork) =>
+      Semantics(
+        label: 'View artwork for $name',
+        button: true,
+        child: Tooltip(
+          message: 'View artwork',
+          excludeFromSemantics: true,
+          child: Material(
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              key: const ValueKey('phone-create-art-thumbnail'),
+              onTap: () => _showPhoneArtwork(name, artwork),
+              child: SizedBox(
+                width: 58,
+                height: 46,
+                child: TableArtwork(
+                  url: artwork.url,
+                  crop: true,
+                  fit: BoxFit.cover,
+                  placeholder: const Icon(Icons.image_outlined, size: 20),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Future<void> _showPhoneArtwork(String name, ArtworkVariant artwork) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 18,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: LayoutBuilder(
+              builder: (context, bounds) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close artwork',
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: (bounds.maxHeight - 100)
+                          .clamp(48.0, 420.0)
+                          .toDouble(),
+                      child: AspectRatio(
+                        aspectRatio: 5 / 7,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: TableArtwork(
+                            key: const ValueKey('creation-token-artwork'),
+                            url: artwork.url,
+                            fit: BoxFit.contain,
+                            showLoadStatus: true,
+                            placeholder: const Icon(Icons.image_outlined),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TabletArtworkCredit(
+                      key: const ValueKey('creation-artwork-credit'),
+                      url: artwork.url,
+                      artist: artwork.artist,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _phoneTokenTabs() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16),
     child: Wrap(
@@ -451,8 +505,13 @@ extension _TokenPages on _TableWorkspaceState {
 
   Widget _phoneTokenFilters({required bool inlineCreate}) {
     final count = _tokenColors.length + (_category == null ? 0 : 1);
+    final theme = Theme.of(context);
+    Widget label(String text) => Semantics(
+      header: true,
+      child: Text(text, style: theme.textTheme.labelLarge),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -460,90 +519,123 @@ extension _TokenPages on _TableWorkspaceState {
             ExpansionTile(
               key: const PageStorageKey('phone-token-filter-expansion'),
               tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
               leading: const Icon(Icons.filter_list),
               title: Text(
                 count == 0
                     ? 'Type & color filters'
                     : 'Type & color filters ($count active)',
               ),
-              trailing: count == 0
-                  ? null
-                  : TextButton(
-                      onPressed: () => _update(() {
-                        _tokenColors.clear();
-                        _category = null;
-                      }),
-                      child: const Text('Clear filters'),
-                    ),
               children: [
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('All types'),
-                      selected: _category == null,
-                      onSelected: (_) => _update(() => _category = null),
-                    ),
-                    for (final category in Category.values.where(
-                      (value) =>
-                          value != Category.dungeon &&
-                          value != Category.counter,
-                    ))
-                      ChoiceChip(
-                        label: Text(category.displayName),
-                        selected: _category == category,
-                        onSelected: (_) => _update(() => _category = category),
-                      ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 4,
-                  children: [
-                    for (final color in const {
-                      'W': 'White',
-                      'U': 'Blue',
-                      'B': 'Black',
-                      'R': 'Red',
-                      'G': 'Green',
-                      'C': 'Colorless',
-                    }.entries)
-                      Semantics(
-                        key: ValueKey('token-color-filter-${color.key}'),
-                        label: '${color.value} tokens',
-                        button: true,
-                        selected: _tokenColors.contains(color.key),
-                        child: FilterChip(
-                          showCheckmark: false,
-                          label: ExcludeSemantics(
-                            child: ManaText(
-                              '{${color.key}}',
-                              style: const TextStyle(fontSize: 24),
-                            ),
+                Container(
+                  key: const ValueKey('phone-token-filter-panel'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      label('Type'),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('All types'),
+                            selected: _category == null,
+                            onSelected: (_) => _update(() => _category = null),
                           ),
-                          selected: _tokenColors.contains(color.key),
-                          onSelected: (selected) => _update(() {
-                            if (color.key == 'C') {
-                              _tokenColors.clear();
-                            } else {
-                              _tokenColors.remove('C');
-                            }
-                            if (selected) {
-                              _tokenColors.add(color.key);
-                            } else {
-                              _tokenColors.remove(color.key);
-                            }
-                          }),
-                        ),
+                          for (final category in Category.values.where(
+                            (value) =>
+                                value != Category.dungeon &&
+                                value != Category.counter,
+                          ))
+                            ChoiceChip(
+                              label: Text(category.displayName),
+                              selected: _category == category,
+                              onSelected: (_) =>
+                                  _update(() => _category = category),
+                            ),
+                        ],
                       ),
-                  ],
+                      const SizedBox(height: 8),
+                      label('Color'),
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          for (final color in const {
+                            'W': 'White',
+                            'U': 'Blue',
+                            'B': 'Black',
+                            'R': 'Red',
+                            'G': 'Green',
+                            'C': 'Colorless',
+                          }.entries)
+                            Semantics(
+                              key: ValueKey('token-color-filter-${color.key}'),
+                              label: '${color.value} tokens',
+                              button: true,
+                              selected: _tokenColors.contains(color.key),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 44,
+                                  minHeight: 44,
+                                ),
+                                child: FilterChip(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  labelPadding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  showCheckmark: false,
+                                  label: ExcludeSemantics(
+                                    child: ManaText(
+                                      '{${color.key}}',
+                                      style: const TextStyle(fontSize: 24),
+                                    ),
+                                  ),
+                                  selected: _tokenColors.contains(color.key),
+                                  onSelected: (selected) => _update(() {
+                                    if (color.key == 'C') {
+                                      _tokenColors.clear();
+                                    } else {
+                                      _tokenColors.remove('C');
+                                    }
+                                    if (selected) {
+                                      _tokenColors.add(color.key);
+                                    } else {
+                                      _tokenColors.remove(color.key);
+                                    }
+                                  }),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (count > 0)
+                        TextButton(
+                          onPressed: () => _update(() {
+                            _tokenColors.clear();
+                            _category = null;
+                          }),
+                          child: const Text('Clear filters'),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          if (!inlineCreate)
+          if (!inlineCreate) ...[
+            const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: _customTokenAction(),
             ),
+          ],
         ],
       ),
     );
