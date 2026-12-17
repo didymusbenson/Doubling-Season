@@ -1,11 +1,13 @@
 part of 'table_screen.dart';
 
-/// Fixed Player 1, one utilities-then-tokens scroll body, approved action pod C.
+/// Focused seat, one utilities-then-tokens scroll body, approved action pod C.
 /// Gameplay commands are the existing Table commands; this is presentation only.
 class _PhonePlayerView extends StatefulWidget {
   const _PhonePlayerView({
     required this.controller,
     required this.board,
+    required this.playerId,
+    required this.onChooseSeat,
     required this.catalog,
     required this.lifeFeedback,
     required this.reorderFeedback,
@@ -18,6 +20,8 @@ class _PhonePlayerView extends StatefulWidget {
   });
   final TableController controller;
   final BoardService board;
+  final String playerId;
+  final VoidCallback onChooseSeat;
   final TabletCatalog catalog;
   final LifeTapFeedback lifeFeedback;
   final BoardReorderFeedback reorderFeedback;
@@ -36,7 +40,11 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
   String? expanded, error;
   bool moreOpen = false;
   String? sessionId;
-  PlayerState get player => widget.controller.session.players.first;
+  PlayerState get player => widget.controller.player(widget.playerId);
+  String _identity(PlayerState target) {
+    final name = widget.controller.profile(target.seatId).name;
+    return '$name · Seat ${widget.controller.session.seatNumber(target)}';
+  }
 
   @override
   void initState() {
@@ -60,6 +68,13 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
     if (oldWidget.reorderFeedback != widget.reorderFeedback) {
       oldWidget.reorderFeedback.removeListener(_refresh);
       widget.reorderFeedback.addListener(_refresh);
+    }
+    if (oldWidget.playerId != widget.playerId) {
+      expanded = null;
+      moreOpen = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && scroll.hasClients) scroll.jumpTo(0);
+      });
     }
     if (sessionId != widget.controller.session.id ||
         oldWidget.lifeFeedback != widget.lifeFeedback) {
@@ -132,16 +147,112 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
     ),
   );
 
+  Future<void> _startTurn() async {
+    final target = player;
+    final session = widget.controller.session;
+    final affected = target.tokens
+        .where((t) => t.tapped > 0 || t.summoningSick > 0)
+        .length;
+    if (affected == 0) return;
+    widget.onCancelGestures();
+    widget.onInputLock(true);
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Start turn?'),
+          content: Text(
+            '${_identity(target)}\n\nUntap tokens and clear summoning sickness for this seat only.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Start turn'),
+            ),
+          ],
+        ),
+      );
+      if (accepted == true &&
+          mounted &&
+          widget.active &&
+          widget.playerId == target.id &&
+          widget.controller.session.id == session.id &&
+          widget.controller.session.generation == session.generation) {
+        await perform(() => widget.board.startTurn(target.id));
+      }
+    } finally {
+      if (mounted) widget.onInputLock(false);
+    }
+  }
+
+  Future<void> _boardActions() async {
+    final seat = player;
+    final session = widget.controller.session;
+    widget.onCancelGestures();
+    widget.onInputLock(true);
+    try {
+      final action = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Board actions · ${_identity(seat)}'),
+          children: [
+            for (final (action, label) in [
+              ('untap', 'Untap all tokens'),
+              ('clear_sickness', 'Clear summoning sickness'),
+              ('plus_one', '+1/+1 to all creature tokens'),
+              ('minus_one', '−1/−1 to all creature tokens'),
+            ])
+              SimpleDialogOption(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 14,
+                ),
+                onPressed: () => Navigator.pop(context, action),
+                child: Text(label),
+              ),
+            SimpleDialogOption(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (action != null &&
+          mounted &&
+          widget.active &&
+          widget.playerId == seat.id &&
+          widget.controller.session.id == session.id &&
+          widget.controller.session.generation == session.generation) {
+        await perform(() => widget.board.bulk(seat.id, action));
+      }
+    } finally {
+      if (mounted) widget.onInputLock(false);
+    }
+  }
+
   Widget moreMenu() {
-    Widget row(IconData icon, String label, VoidCallback onTap) => ListTile(
+    Widget row(
+      IconData icon,
+      String label,
+      VoidCallback? onTap, {
+      String? subtitle,
+    }) => ListTile(
       dense: true,
       minVerticalPadding: 8,
       leading: Icon(icon, size: 22),
       title: Text(label),
-      onTap: () {
-        setState(() => moreOpen = false);
-        onTap();
-      },
+      subtitle: subtitle == null ? null : Text(subtitle),
+      onTap: onTap == null
+          ? null
+          : () {
+              setState(() => moreOpen = false);
+              onTap();
+            },
     );
     return Material(
       key: const ValueKey('phone-more-menu'),
@@ -150,21 +261,31 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
       clipBehavior: Clip.antiAlias,
       color: Theme.of(context).colorScheme.surfaceContainerHigh,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 260, maxHeight: 370),
+        constraints: const BoxConstraints(maxWidth: 280, maxHeight: 440),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               row(
-                Icons.style_outlined,
-                'Player 1 summary',
-                () => widget.onOpen(WorkspacePage.tokenSummary),
+                ManaIcons.untap,
+                'Start turn',
+                player.tokens.any((t) => t.tapped > 0 || t.summoningSick > 0)
+                    ? _startTurn
+                    : null,
+                subtitle:
+                    player.tokens.any(
+                      (t) => t.tapped > 0 || t.summoningSick > 0,
+                    )
+                    ? _identity(player)
+                    : 'Nothing to untap or clear',
               ),
               row(
-                ManaIcons.untap,
-                'Start Player 1 turn',
-                () => perform(() => widget.board.startTurn(player.id)),
+                Icons.style_outlined,
+                'Board summary',
+                () => widget.onOpen(WorkspacePage.tokenSummary),
               ),
+              if (player.tokens.isNotEmpty)
+                row(Icons.tune, 'Board actions', _boardActions),
               row(
                 Icons.widgets_outlined,
                 'Manage utilities',
@@ -177,12 +298,12 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
               ),
               row(
                 Icons.rule_outlined,
-                'Player 1 rules',
+                'Rules',
                 () => widget.onOpen(WorkspacePage.rules),
               ),
               row(
                 Icons.edit_outlined,
-                'Player 1 settings',
+                'Seat settings',
                 () => widget.onOpen(WorkspacePage.player),
               ),
               const Divider(height: 1),
@@ -232,8 +353,33 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
               twoPlayer: false,
               hubNotchScale: 0,
               height: MediaQuery.textScalerOf(context).scale(14) > 21
-                  ? 158
-                  : 142,
+                  ? 174
+                  : 158,
+              phoneSeatControl: TextButton(
+                key: const ValueKey('phone-my-seat'),
+                onPressed: widget.inputLocked ? null : widget.onChooseSeat,
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        profile.name,
+                        semanticsLabel: 'My seat: ${_identity(p)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ExcludeSemantics(
+                      child: Text(
+                        ' · Seat ${widget.controller.session.seatNumber(p)}',
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.expand_more, size: 16),
+                  ],
+                ),
+              ),
               centerNotch: 0,
               centerNotchAtStart: false,
               player: p,
@@ -452,7 +598,19 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
                       const SizedBox(width: 8),
                       action(Icons.widgets_outlined, 'Utilities', () {
                         setState(() => moreOpen = false);
-                        widget.onOpen(WorkspacePage.utilities);
+                        if (visible.isNotEmpty &&
+                            scroll.hasClients &&
+                            scroll.offset > 8) {
+                          unawaited(
+                            scroll.animateTo(
+                              0,
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                            ),
+                          );
+                        } else {
+                          widget.onOpen(WorkspacePage.utilities);
+                        }
                       }),
                       const SizedBox(width: 8),
                       action(Icons.add, 'Add token', () {

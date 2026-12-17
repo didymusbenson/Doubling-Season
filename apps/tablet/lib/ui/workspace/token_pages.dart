@@ -29,6 +29,25 @@ extension _TokenPages on _TableWorkspaceState {
       final scope = _board.scope(p!.id);
       final revision = c.session.revision;
       final quantity = _field('create.quantity', '1');
+      final create = _button(
+        'Create tokens',
+        () => _run(
+          () => _board.createToken(
+            p!.id,
+            selected,
+            quantity: _integer('create.quantity', min: 1, max: 999999),
+            tapped: _createTapped,
+            expectedRevision: revision,
+            captured: scope,
+          ),
+          closeOnSuccess: true,
+        ),
+        icon: Icons.add,
+        primary: true,
+      );
+      if (_phonePresentation) {
+        return _phoneTokenCreation(selected, quantity, create);
+      }
       return _list([
         _tokenSearchBack(),
         LayoutBuilder(
@@ -133,26 +152,7 @@ extension _TokenPages on _TableWorkspaceState {
                     }
                   },
                 ),
-                _button(
-                  'Create tokens',
-                  () => _run(
-                    () => _board.createToken(
-                      p!.id,
-                      selected,
-                      quantity: _integer(
-                        'create.quantity',
-                        min: 1,
-                        max: 999999,
-                      ),
-                      tapped: _createTapped,
-                      expectedRevision: revision,
-                      captured: scope,
-                    ),
-                    closeOnSuccess: true,
-                  ),
-                  icon: Icons.add,
-                  primary: true,
-                ),
+                create,
               ],
             );
             if (art == null) return controls;
@@ -185,6 +185,36 @@ extension _TokenPages on _TableWorkspaceState {
       displayLabel: 'Search tokens',
       clearLabel: 'Clear token search',
     );
+    if (_phonePresentation) {
+      final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
+      return LayoutBuilder(
+        builder: (context, bounds) {
+          // A landscape phone has room for Create next to the search field
+          // without sacrificing even one result row to a second toolbar.
+          final showInlineCreate = bounds.maxWidth >= 555;
+          return _tokenSearchResults(
+            query,
+            leading: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: _contentTop(
+                Row(
+                  children: [
+                    Expanded(child: search),
+                    if (showInlineCreate) ...[
+                      const SizedBox(width: 12),
+                      _customTokenAction(),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            phone: true,
+            editing: editing,
+            inlineCreate: showInlineCreate,
+          );
+        },
+      );
+    }
     return LayoutBuilder(
       builder: (context, bounds) {
         final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -235,92 +265,249 @@ extension _TokenPages on _TableWorkspaceState {
     );
   }
 
-  Widget _customTokenAction() => OutlinedButton.icon(
-    key: const ValueKey('custom-token-action'),
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(44, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    ),
-    onPressed: _working || _navigating || _closing
-        ? null
-        : () => _update(() => _createCustom = true),
-    icon: const Icon(Icons.add, size: 18),
-    label: const Text('Custom token', textAlign: TextAlign.center),
-  );
-
-  Widget _tokenSearchResults(
-    TextEditingController query, {
-    Widget? leading,
-  }) => ValueListenableBuilder<TextEditingValue>(
-    valueListenable: query,
-    builder: (context, value, _) {
-      final tokens = catalog.search(
-        value.text,
-        tab: _tokenTab,
-        category: _category,
-        colors: _tokenColors,
-      );
-      return CustomScrollView(
-        key: const PageStorageKey('token-search-results'),
-        slivers: [
-          if (leading != null) SliverToBoxAdapter(child: leading),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  for (final tab in ['all', 'recent', 'favorites', 'custom'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(
-                          '${tab[0].toUpperCase()}${tab.substring(1)}',
+  Widget _phoneTokenCreation(
+    TokenDefinition token,
+    TextEditingController quantity,
+    Widget create,
+  ) {
+    final artwork = token.artwork.firstOrNull;
+    final seat = p!;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        // A native keyboard on a short landscape phone can leave little more
+        // than the action itself. Keep the scroll body and submit reachable.
+        final compactFooter =
+            bounds.maxHeight < 265 ||
+            MediaQuery.viewInsetsOf(context).bottom > 0;
+        // At extreme native IME heights the host's Done remains available;
+        // do not make the fixed footer taller than the whole viewport.
+        final showFooter = bounds.maxHeight >= 54;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: _list([
+                _tokenSearchBack(),
+                _section(
+                  token.name,
+                  detail: '${token.pt} ${token.cleanType}'.trim(),
+                ),
+                _tokenQuantityControl(quantity),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Create tapped'),
+                  value: _createTapped,
+                  onChanged: (value) => _update(() => _createTapped = value),
+                ),
+                if (token.abilities.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ManaText(token.abilities),
+                  ),
+                if (artwork != null)
+                  ExpansionTile(
+                    key: PageStorageKey('creation-full-art-${token.id}'),
+                    tilePadding: EdgeInsets.zero,
+                    leading: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        width: 32,
+                        height: 44,
+                        child: TableArtwork(
+                          url: artwork.url,
+                          fit: BoxFit.cover,
                         ),
-                        selected: _tokenTab == tab,
-                        onSelected: (_) => _update(() => _tokenTab = tab),
                       ),
                     ),
-                  const SizedBox(width: 14),
-                  ChoiceChip(
-                    label: const Text('All types'),
-                    selected: _category == null,
-                    onSelected: (_) => _update(() => _category = null),
+                    title: const Text('Card artwork'),
+                    children: [
+                      Center(
+                        child: SizedBox(
+                          width: 140,
+                          child: Column(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8.4),
+                                child: AspectRatio(
+                                  aspectRatio: 5 / 7,
+                                  child: TableArtwork(
+                                    key: const ValueKey(
+                                      'creation-token-artwork',
+                                    ),
+                                    url: artwork.url,
+                                    fit: BoxFit.contain,
+                                    showLoadStatus: true,
+                                    placeholder: const Icon(
+                                      Icons.image_outlined,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              TabletArtworkCredit(
+                                key: const ValueKey('creation-artwork-credit'),
+                                url: artwork.url,
+                                artist: artwork.artist,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  for (final category in Category.values.where(
-                    (category) =>
-                        category != Category.dungeon &&
-                        category != Category.counter,
-                  ))
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: ChoiceChip(
+              ]),
+            ),
+            if (showFooter)
+              Material(
+                key: const ValueKey('phone-create-footer'),
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    compactFooter ? 2 : 8,
+                    16,
+                    compactFooter ? 2 : 8,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!compactFooter) ...[
+                        Text(
+                          'Will create for $_seatIdentity',
+                          style: Theme.of(context).textTheme.labelLarge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: quantity,
+                          builder: (context, value, _) {
+                            final count = tryWholeNumber(
+                              value.text,
+                              min: 1,
+                              max: 999999,
+                            );
+                            String? summary;
+                            if (count != null) {
+                              try {
+                                summary = TokenCreationResult.breakdownString(
+                                  _board.preview(seat.id, token, count),
+                                );
+                              } catch (error) {
+                                summary = inputErrorMessage(
+                                  error,
+                                  fallback:
+                                      'Cannot create with the current modifiers.',
+                                );
+                              }
+                            } else if (value.text.trim().isNotEmpty) {
+                              summary = 'Quantity must be 1–999999.';
+                            }
+                            return summary == null
+                                ? const SizedBox.shrink()
+                                : Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      summary,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+                          },
+                        ),
+                      ],
+                      create,
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _phoneTokenTabs() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Wrap(
+      spacing: 5,
+      children: [
+        for (final (tab, label) in const [
+          ('all', 'All'),
+          ('recent', 'Recent'),
+          ('favorites', 'Favorites'),
+          ('custom', 'Custom'),
+        ])
+          ChoiceChip(
+            label: Text(label),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            showCheckmark: false,
+            selected: _tokenTab == tab,
+            onSelected: (_) => _update(() => _tokenTab = tab),
+          ),
+      ],
+    ),
+  );
+
+  Widget _phoneTokenFilters({required bool inlineCreate}) {
+    final count = _tokenColors.length + (_category == null ? 0 : 1);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_tokenTab == 'all')
+            ExpansionTile(
+              key: const PageStorageKey('phone-token-filter-expansion'),
+              tilePadding: EdgeInsets.zero,
+              leading: const Icon(Icons.filter_list),
+              title: Text(
+                count == 0
+                    ? 'Type & color filters'
+                    : 'Type & color filters ($count active)',
+              ),
+              trailing: count == 0
+                  ? null
+                  : TextButton(
+                      onPressed: () => _update(() {
+                        _tokenColors.clear();
+                        _category = null;
+                      }),
+                      child: const Text('Clear filters'),
+                    ),
+              children: [
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('All types'),
+                      selected: _category == null,
+                      onSelected: (_) => _update(() => _category = null),
+                    ),
+                    for (final category in Category.values.where(
+                      (value) =>
+                          value != Category.dungeon &&
+                          value != Category.counter,
+                    ))
+                      ChoiceChip(
                         label: Text(category.displayName),
                         selected: _category == category,
                         onSelected: (_) => _update(() => _category = category),
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  for (final color in const {
-                    'W': 'White',
-                    'U': 'Blue',
-                    'B': 'Black',
-                    'R': 'Red',
-                    'G': 'Green',
-                    'C': 'Colorless',
-                  }.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Semantics(
+                  ],
+                ),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final color in const {
+                      'W': 'White',
+                      'U': 'Blue',
+                      'B': 'Black',
+                      'R': 'Red',
+                      'G': 'Green',
+                      'C': 'Colorless',
+                    }.entries)
+                      Semantics(
                         key: ValueKey('token-color-filter-${color.key}'),
                         label: '${color.value} tokens',
                         button: true,
@@ -340,30 +527,169 @@ extension _TokenPages on _TableWorkspaceState {
                             } else {
                               _tokenColors.remove('C');
                             }
-                            selected
-                                ? _tokenColors.add(color.key)
-                                : _tokenColors.remove(color.key);
+                            if (selected) {
+                              _tokenColors.add(color.key);
+                            } else {
+                              _tokenColors.remove(color.key);
+                            }
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          if (!inlineCreate)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _customTokenAction(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _customTokenAction() => OutlinedButton.icon(
+    key: const ValueKey('custom-token-action'),
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(44, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    ),
+    onPressed: _working || _navigating || _closing
+        ? null
+        : () => _update(() => _createCustom = true),
+    icon: const Icon(Icons.add, size: 18),
+    label: const Text('Custom token', textAlign: TextAlign.center),
+  );
+
+  Widget _tokenSearchResults(
+    TextEditingController query, {
+    Widget? leading,
+    bool phone = false,
+    bool editing = false,
+    bool inlineCreate = false,
+  }) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: query,
+    builder: (context, value, _) {
+      final tokens = catalog.search(
+        value.text,
+        tab: _tokenTab,
+        category: !phone || _tokenTab == 'all' ? _category : null,
+        colors: !phone || _tokenTab == 'all' ? _tokenColors : const {},
+      );
+      return CustomScrollView(
+        key: const PageStorageKey('token-search-results'),
+        slivers: [
+          if (leading != null) SliverToBoxAdapter(child: leading),
+          if (phone && !editing) ...[
+            SliverToBoxAdapter(child: _phoneTokenTabs()),
+            SliverToBoxAdapter(
+              child: _phoneTokenFilters(inlineCreate: inlineCreate),
+            ),
+          ],
+          if (!phone) ...[
+            SliverToBoxAdapter(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final tab in ['all', 'recent', 'favorites', 'custom'])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(
+                            '${tab[0].toUpperCase()}${tab.substring(1)}',
+                          ),
+                          selected: _tokenTab == tab,
+                          onSelected: (_) => _update(() => _tokenTab = tab),
+                        ),
+                      ),
+                    const SizedBox(width: 14),
+                    ChoiceChip(
+                      label: const Text('All types'),
+                      selected: _category == null,
+                      onSelected: (_) => _update(() => _category = null),
+                    ),
+                    for (final category in Category.values.where(
+                      (category) =>
+                          category != Category.dungeon &&
+                          category != Category.counter,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: ChoiceChip(
+                          label: Text(category.displayName),
+                          selected: _category == category,
+                          onSelected: (_) =>
+                              _update(() => _category = category),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final color in const {
+                      'W': 'White',
+                      'U': 'Blue',
+                      'B': 'Black',
+                      'R': 'Red',
+                      'G': 'Green',
+                      'C': 'Colorless',
+                    }.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Semantics(
+                          key: ValueKey('token-color-filter-${color.key}'),
+                          label: '${color.value} tokens',
+                          button: true,
+                          selected: _tokenColors.contains(color.key),
+                          child: FilterChip(
+                            showCheckmark: false,
+                            label: ExcludeSemantics(
+                              child: ManaText(
+                                '{${color.key}}',
+                                style: const TextStyle(fontSize: 24),
+                              ),
+                            ),
+                            selected: _tokenColors.contains(color.key),
+                            onSelected: (selected) => _update(() {
+                              if (color.key == 'C') {
+                                _tokenColors.clear();
+                              } else {
+                                _tokenColors.remove('C');
+                              }
+                              selected
+                                  ? _tokenColors.add(color.key)
+                                  : _tokenColors.remove(color.key);
+                            }),
+                          ),
+                        ),
+                      ),
+                    MergeSemantics(
+                      child: Semantics(
+                        label: 'Clear filters',
+                        child: IconButton(
+                          icon: const Icon(Icons.filter_alt_off_outlined),
+                          onPressed: () => _update(() {
+                            _tokenColors.clear();
+                            _category = null;
+                            query.clear();
                           }),
                         ),
                       ),
                     ),
-                  MergeSemantics(
-                    child: Semantics(
-                      label: 'Clear filters',
-                      child: IconButton(
-                        icon: const Icon(Icons.filter_alt_off_outlined),
-                        onPressed: () => _update(() {
-                          _tokenColors.clear();
-                          _category = null;
-                          query.clear();
-                        }),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
           if (catalog.error != null)
             SliverToBoxAdapter(
               child: Padding(
@@ -484,12 +810,12 @@ extension _TokenPages on _TableWorkspaceState {
         children: [
           Expanded(child: _section('Custom token')),
           _button(
-            'Cancel',
+            _phonePresentation ? 'Back' : 'Cancel',
             () => _update(() {
               _createCustom = false;
               _clearCustomTokenDraft();
             }),
-            icon: Icons.close,
+            icon: _phonePresentation ? Icons.arrow_back : Icons.close,
           ),
         ],
       ),
@@ -571,7 +897,7 @@ extension _TokenPages on _TableWorkspaceState {
                           controller: _field('custom.${label.toLowerCase()}'),
                           numeric: true,
                           statSymbols: true,
-                          prefixIcon: Icon(icon),
+                          prefixIcon: _phonePresentation ? null : Icon(icon),
                         ),
                       ),
                     ],
@@ -1013,7 +1339,7 @@ extension _TokenPages on _TableWorkspaceState {
         ),
         _creationQuantityShortcuts(quantity),
         _button(
-          'Add to All',
+          _phonePresentation ? 'Add to this stack' : 'Add to All',
           () => _run(
             () => _board.addSelectedCounter(
               player.id,
@@ -1054,6 +1380,7 @@ extension _TokenPages on _TableWorkspaceState {
         t.name,
         detail: 'Tap any counter number to Set an exact value, including zero.',
       ),
+      if (_phonePresentation) _section('Current counter values'),
       for (final entry in <String, int>{
         '+1/+1': t.plusOneCounters,
         '-1/-1': t.minusOneCounters,
@@ -1078,7 +1405,7 @@ extension _TokenPages on _TableWorkspaceState {
             scope,
           ),
         ),
-      _section('Add counter'),
+      _section(_phonePresentation ? 'Add to stack or split' : 'Add counter'),
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: _workspaceSearchField(
@@ -1159,20 +1486,21 @@ extension _TokenPages on _TableWorkspaceState {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _stepper(
-                  'Split quantity',
-                  count,
-                  () => quantity.text =
-                      '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - 1)}',
-                  () => quantity.text =
-                      '${min(t.amount - 1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) + 1)}',
-                  holdMinusStep: (amount) => quantity.text =
-                      '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - amount)}',
-                  holdPlusStep: (amount) => quantity.text =
-                      '${min(t.amount - 1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) + amount)}',
-                  minimum: 1,
-                  maximum: t.amount - 1,
-                ),
+                if (!_phonePresentation)
+                  _stepper(
+                    'Split quantity',
+                    count,
+                    () => quantity.text =
+                        '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - 1)}',
+                    () => quantity.text =
+                        '${min(t.amount - 1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) + 1)}',
+                    holdMinusStep: (amount) => quantity.text =
+                        '${max(1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) - amount)}',
+                    holdPlusStep: (amount) => quantity.text =
+                        '${min(t.amount - 1, (tryWholeNumber(quantity.text, min: 1, max: t.amount - 1) ?? 1) + amount)}',
+                    minimum: 1,
+                    maximum: t.amount - 1,
+                  ),
                 _section(
                   'Result preview',
                   detail:

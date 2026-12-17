@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../state/table_controller.dart';
 import 'table_screen.dart';
 
-/// A phone shows Player 1; the session always remains its configured N players.
+/// A phone follows one seat; the session always remains its configured roster.
 /// Physical display size prevents a narrow tablet window becoming phone mode.
 class TablePresentation extends StatelessWidget {
   const TablePresentation({super.key, required this.controller});

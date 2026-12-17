@@ -52,7 +52,9 @@ extension _LibraryPages on _TableWorkspaceState {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Utilities · $_seatName',
+                _phonePresentation
+                    ? 'Utilities · $_seatIdentity'
+                    : 'Utilities · $_seatName',
                 key: const ValueKey('utility-picker-heading'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
@@ -65,20 +67,35 @@ extension _LibraryPages on _TableWorkspaceState {
             key: const ValueKey('utility-picker-search'),
             query: query,
             label: 'Search utilities',
+            clearLabel: _phonePresentation ? 'Clear utility search' : null,
           ),
         ),
         Expanded(
           child: ValueListenableBuilder<TextEditingValue>(
             valueListenable: query,
             builder: (context, value, _) {
+              final search = value.text.trim().toLowerCase();
               final matching = choices.where(
-                (choice) => choice.matches(value.text),
+                (choice) => choice.matches(search),
               );
+              // The phone picker has to find saved compatibility utilities by
+              // their actual (often renamed) name, not just stock definitions.
+              final importedMatches = _phonePresentation && search.isNotEmpty
+                  ? legacy.where(
+                      (utility) => '${utility.name} ${utility.description}'
+                          .toLowerCase()
+                          .contains(search),
+                    )
+                  : const <UtilityState>[];
               return _list(
                 [
+                  if (_phonePresentation && legacy.isNotEmpty && search.isEmpty)
+                    _legacyUtilitySection(legacy),
+                  for (final utility in importedMatches)
+                    _legacyUtilityRow(utility, identify: true),
                   for (final choice in matching)
                     _utilityChoiceRow(player, choice, scope),
-                  if (matching.isEmpty)
+                  if (matching.isEmpty && importedMatches.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Column(
@@ -91,23 +108,10 @@ extension _LibraryPages on _TableWorkspaceState {
                         ],
                       ),
                     ),
-                  if (legacy.isNotEmpty && value.text.trim().isEmpty)
-                    ExpansionTile(
-                      key: const PageStorageKey('legacy-utility-settings'),
-                      title: const Text('Legacy settings'),
-                      leading: const Icon(Icons.inventory_2_outlined, size: 20),
-                      children: [
-                        for (final utility in legacy)
-                          ListTile(
-                            key: ValueKey('legacy-settings-${utility.id}'),
-                            title: Text(utility.name),
-                            onTap: () => _go(
-                              WorkspacePage.utilities,
-                              itemId: utility.id,
-                            ),
-                          ),
-                      ],
-                    ),
+                  if (!_phonePresentation &&
+                      legacy.isNotEmpty &&
+                      search.isEmpty)
+                    _legacyUtilitySection(legacy),
                 ],
                 controls: false,
                 controller: _playerScroll,
@@ -118,6 +122,22 @@ extension _LibraryPages on _TableWorkspaceState {
       ],
     );
   }
+
+  Widget _legacyUtilitySection(List<UtilityState> utilities) => ExpansionTile(
+    key: const PageStorageKey('legacy-utility-settings'),
+    title: Text(_phonePresentation ? 'Imported settings' : 'Legacy settings'),
+    leading: const Icon(Icons.inventory_2_outlined, size: 20),
+    children: [for (final utility in utilities) _legacyUtilityRow(utility)],
+  );
+
+  Widget _legacyUtilityRow(UtilityState utility, {bool identify = false}) =>
+      ListTile(
+        key: ValueKey('legacy-settings-${utility.id}'),
+        title: Text(utility.name),
+        subtitle: identify ? const Text('Imported utility') : null,
+        trailing: identify ? const Icon(Icons.chevron_right) : null,
+        onTap: () => _go(WorkspacePage.utilities, itemId: utility.id),
+      );
 
   Widget _utilityChoiceRow(
     PlayerState player,

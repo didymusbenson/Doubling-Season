@@ -295,6 +295,11 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   int _diceRollSerial = 0;
 
   bool get _embedded => widget.drawerController != null;
+  bool get _phonePresentation => !_embedded && usesNativePlayerInput(context);
+  bool get _phoneGameHeader =>
+      _phonePresentation &&
+      isGameDrawerPage(_page) &&
+      _page != WorkspacePage.support;
   TableController get c => widget.controller;
   TabletCatalog get catalog => widget.catalog;
   PlayerState? get p {
@@ -305,6 +310,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   }
 
   String get _seatName => p == null ? 'Table' : c.profile(p!.seatId).name;
+  String get _seatIdentity =>
+      p == null ? 'Table' : '$_seatName · Seat ${c.session.seatNumber(p!)}';
   String get _draftKey =>
       '$_sessionId:$_sessionGeneration:${_playerId ?? 'table'}:$_page:${_itemId ?? ''}';
   bool get _validScope =>
@@ -1061,7 +1068,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
 
   // Only the actual corner occupied by dismissal controls is reserved. There is
   // no app bar, divider, full-width heading band or full-height side rail.
-  Widget _contentTop(Widget child) => _ownsCommanderControls || _embedded
+  Widget _contentTop(Widget child) =>
+      _ownsCommanderControls || _embedded || _phoneGameHeader
       ? child
       : Padding(
           padding: EdgeInsets.only(right: _controlWidth),
@@ -1208,61 +1216,70 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     ),
   );
 
-  Widget _workspaceHeader({bool drawer = true}) => Semantics(
-    identifier: drawer ? 'game-drawer-header' : 'player-appearance-header',
-    container: true,
-    explicitChildNodes: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            height: 44,
-            child: _navigation.isEmpty && _confirmation == null
-                ? null
-                : MergeSemantics(
-                    child: Semantics(
-                      label: 'Back',
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        onPressed: _back,
-                        icon: const Icon(Icons.arrow_back),
+  Widget _workspaceHeader({bool drawer = true, bool phoneGame = false}) =>
+      Semantics(
+        identifier: drawer
+            ? 'game-drawer-header'
+            : phoneGame
+            ? 'phone-game-header'
+            : 'player-appearance-header',
+        container: true,
+        explicitChildNodes: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: _navigation.isEmpty && _confirmation == null
+                    ? null
+                    : MergeSemantics(
+                        child: Semantics(
+                          label: 'Back',
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            onPressed: _back,
+                            icon: const Icon(Icons.arrow_back),
+                          ),
+                        ),
                       ),
+              ),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    _title,
+                    key: ValueKey(
+                      drawer
+                          ? 'game-drawer-title'
+                          : phoneGame
+                          ? 'phone-game-title'
+                          : 'player-appearance-title',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: MergeSemantics(
+                  child: Semantics(
+                    label: 'Close workspace',
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: _working || _navigating ? null : _requestClose,
+                      icon: const Icon(Icons.close),
                     ),
                   ),
-          ),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                _title,
-                key: ValueKey(
-                  drawer ? 'game-drawer-title' : 'player-appearance-title',
-                ),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 44,
-            height: 44,
-            child: MergeSemantics(
-              child: Semantics(
-                label: 'Close workspace',
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: _working || _navigating ? null : _requestClose,
-                  icon: const Icon(Icons.close),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
   Widget _balancedActions(List<Widget> actions) => LayoutBuilder(
     builder: (context, constraints) => constraints.maxWidth >= 280
@@ -1483,7 +1500,10 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
       WorkspacePage.dice => _dicePage(),
       WorkspacePage.diceResults => _diceResultsPage(),
       WorkspacePage.settings => _settingsPage(),
-      WorkspacePage.support => TableSupportContent(embedded: _embedded),
+      WorkspacePage.support => TableSupportContent(
+        embedded: _embedded,
+        workspacePhone: _phonePresentation,
+      ),
     };
   }
 
@@ -1596,13 +1616,16 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
                       Flexible(fit: FlexFit.loose, child: _content()),
                     ],
                   )
-                : _playerAppearance
+                : (_playerAppearance || _phoneGameHeader)
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: _workspaceHeader(drawer: false),
+                        child: _workspaceHeader(
+                          drawer: false,
+                          phoneGame: _phoneGameHeader,
+                        ),
                       ),
                       Flexible(fit: FlexFit.loose, child: _content()),
                     ],

@@ -11,6 +11,7 @@ import '../services/tablet_catalog.dart';
 import '../domain/input_validation.dart';
 import '../services/tablet_media_store.dart';
 import 'table_artwork.dart';
+import 'player_input_mode.dart';
 import 'table_modal_frame.dart';
 import 'artwork_credit.dart';
 import 'workspace/player_keyboard.dart';
@@ -247,246 +248,275 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
                   .firstOrNull ??
               '',
         };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PlayerField(controller: url, label: 'Artwork image URL'),
-        const SizedBox(height: 8),
-        const Text(
-          'Use a direct HTTP(S) image link, not a webpage (up to 12 MB).',
+    final urlControls = <Widget>[
+      PlayerField(controller: url, label: 'Artwork image URL'),
+      const SizedBox(height: 8),
+      const Text(
+        'Use a direct HTTP(S) image link, not a webpage (up to 12 MB).',
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  final source = url.text.trim();
+                  final uri = Uri.tryParse(source);
+                  if (uri == null ||
+                      !{'http', 'https'}.contains(uri.scheme) ||
+                      uri.host.isEmpty) {
+                    throw const FormatException(
+                      'Enter a complete http:// or https:// image URL.',
+                    );
+                  }
+                  await choose({
+                    'url': source,
+                    'artist': '',
+                    'set': 'Custom URL',
+                  });
+                }),
+          icon: const Icon(Icons.preview_outlined),
+          label: const Text('Preview image URL'),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            onPressed: busy
-                ? null
-                : () => run(() async {
-                    final source = url.text.trim();
-                    final uri = Uri.tryParse(source);
-                    if (uri == null ||
-                        !{'http', 'https'}.contains(uri.scheme) ||
-                        uri.host.isEmpty) {
-                      throw const FormatException(
-                        'Enter a complete http:// or https:// image URL.',
-                      );
-                    }
-                    await choose({
-                      'url': source,
-                      'artist': '',
-                      'set': 'Custom URL',
-                    });
-                  }),
-            icon: const Icon(Icons.preview_outlined),
-            label: const Text('Preview image URL'),
+      ),
+    ];
+    final feedbackAndCurrent = <Widget>[
+      if (busy) const LinearProgressIndicator(),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-        if (busy) const LinearProgressIndicator(),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        if (selected['url'] != null)
-          Padding(
-            key: _candidateKey,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              children: [
-                Text(
-                  candidate == null ? 'Current artwork' : 'Preview — not saved',
-                ),
-                SizedBox(
-                  height: 160,
-                  child: TableArtwork(
-                    url: selected['url'] as String?,
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                if ((selected['set'] as String? ?? '').isNotEmpty)
-                  Text(selected['set'] as String),
-                TabletArtworkCredit(
+      if (selected['url'] != null)
+        Padding(
+          key: _candidateKey,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                candidate == null ? 'Current artwork' : 'Preview — not saved',
+              ),
+              SizedBox(
+                height: 160,
+                child: TableArtwork(
                   url: selected['url'] as String?,
-                  artist: selected['artist'] as String?,
+                  fit: BoxFit.contain,
                 ),
-                if (candidate != null)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () {
+              ),
+              if ((selected['set'] as String? ?? '').isNotEmpty)
+                Text(selected['set'] as String),
+              TabletArtworkCredit(
+                url: selected['url'] as String?,
+                artist: selected['artist'] as String?,
+              ),
+              if (candidate != null)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () {
+                              _setCandidate(null);
+                              widget.onPreviewChanged?.call(false);
+                            },
+                      child: const Text('Discard preview'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => run(() async {
+                              final art = candidate!;
+                              await _validate(art['url'] as String);
+                              if (!mounted) return;
+                              await widget.board.setArtwork(
+                                widget.player.id,
+                                token.id,
+                                art['url'] as String,
+                                set: art['set'] as String?,
+                                artist: art['artist'] as String?,
+                                captured: scope,
+                              );
+                              if (mounted) {
                                 _setCandidate(null);
                                 widget.onPreviewChanged?.call(false);
-                              },
-                        child: const Text('Discard preview'),
+                              }
+                            }),
+                      icon: const Icon(Icons.check),
+                      label: const Text('Use this artwork'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+    ];
+    final styleControls = <Widget>[
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final style in {
+            'full': 'Full artwork',
+            'fadeout': 'Fadeout',
+          }.entries)
+            ChoiceChip(
+              label: Text(style.value),
+              selected:
+                  (token.extra['artworkDisplayStyle'] ?? 'full') == style.key,
+              onSelected: busy
+                  ? null
+                  : (_) => run(
+                      () => widget.board.setArtworkStyle(
+                        widget.player.id,
+                        token.id,
+                        style.key,
+                        captured: scope,
                       ),
-                      FilledButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () => run(() async {
-                                final art = candidate!;
-                                await _validate(art['url'] as String);
-                                if (!mounted) return;
-                                await widget.board.setArtwork(
-                                  widget.player.id,
-                                  token.id,
-                                  art['url'] as String,
-                                  set: art['set'] as String?,
-                                  artist: art['artist'] as String?,
-                                  captured: scope,
-                                );
-                                if (mounted) {
-                                  _setCandidate(null);
-                                  widget.onPreviewChanged?.call(false);
-                                }
-                              }),
-                        icon: const Icon(Icons.check),
-                        label: const Text('Use this artwork'),
+                    ),
+            ),
+          if (token.artworkUrl != null)
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      await widget.board.setArtwork(
+                        widget.player.id,
+                        token.id,
+                        null,
+                        captured: scope,
+                      );
+                      if (mounted) {
+                        _setCandidate(null);
+                        widget.onPreviewChanged?.call(false);
+                      }
+                    }),
+              icon: const Icon(Icons.hide_image_outlined),
+              label: const Text('Remove artwork'),
+            ),
+          if (!kIsWeb)
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => run(() async {
+                      final source = await pickTabletArtwork(
+                        context,
+                        quarterTurns: widget.quarterTurns,
+                      );
+                      if (source != null) {
+                        await choose({
+                          'url': source,
+                          'artist': 'user uploaded',
+                          'set': 'Custom',
+                        });
+                      }
+                    }),
+              icon: const Icon(Icons.upload),
+              label: Text(
+                token.artworkUrl?.startsWith('tablet-art:') == true
+                    ? 'Replace / recrop upload'
+                    : 'Upload and crop',
+              ),
+            ),
+        ],
+      ),
+    ];
+    final phone = usesNativePlayerInput(context);
+    final printingChoices = <Widget>[
+      if (options.isNotEmpty) ...[
+        if (!phone) ...[
+          const Divider(height: 24),
+          const Text('Choose a printing'),
+          const SizedBox(height: 8),
+        ],
+        Wrap(
+          key: const ValueKey('artwork-options-scroll'),
+          spacing: 8,
+          runSpacing: 12,
+          children: [
+            for (final art in options)
+              SizedBox(
+                width: 132,
+                child: InkWell(
+                  onTap: busy ? null : () => run(() => choose(art)),
+                  child: Column(
+                    children: [
+                      Stack(
+                        children: [
+                          SizedBox(
+                            width: 132,
+                            height: 108,
+                            child: TableArtwork(url: art['url'] as String?),
+                          ),
+                          if (art['url'] == token.artworkUrl)
+                            const Positioned(
+                              right: 4,
+                              top: 4,
+                              child: Icon(
+                                Icons.check_circle,
+                                color: Colors.lightGreenAccent,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Text(
+                        art['set'] as String? ?? '',
+                        textAlign: TextAlign.center,
+                      ),
+                      TabletArtworkCredit(
+                        url: art['url'] as String?,
+                        artist: art['artist'] as String?,
                       ),
                     ],
                   ),
-              ],
-            ),
-          ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final style in {
-              'full': 'Full artwork',
-              'fadeout': 'Fadeout',
-            }.entries)
-              ChoiceChip(
-                label: Text(style.value),
-                selected:
-                    (token.extra['artworkDisplayStyle'] ?? 'full') == style.key,
-                onSelected: busy
-                    ? null
-                    : (_) => run(
-                        () => widget.board.setArtworkStyle(
-                          widget.player.id,
-                          token.id,
-                          style.key,
-                          captured: scope,
-                        ),
-                      ),
-              ),
-            if (token.artworkUrl != null)
-              TextButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => run(() async {
-                        await widget.board.setArtwork(
-                          widget.player.id,
-                          token.id,
-                          null,
-                          captured: scope,
-                        );
-                        if (mounted) {
-                          _setCandidate(null);
-                          widget.onPreviewChanged?.call(false);
-                        }
-                      }),
-                icon: const Icon(Icons.hide_image_outlined),
-                label: const Text('Remove artwork'),
-              ),
-            if (!kIsWeb)
-              OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () => run(() async {
-                        final source = await pickTabletArtwork(
-                          context,
-                          quarterTurns: widget.quarterTurns,
-                        );
-                        if (source != null) {
-                          await choose({
-                            'url': source,
-                            'artist': 'user uploaded',
-                            'set': 'Custom',
-                          });
-                        }
-                      }),
-                icon: const Icon(Icons.upload),
-                label: Text(
-                  token.artworkUrl?.startsWith('tablet-art:') == true
-                      ? 'Replace / recrop upload'
-                      : 'Upload and crop',
                 ),
               ),
           ],
         ),
-        if (options.isNotEmpty) ...[
-          const Divider(height: 24),
-          const Text('Choose a printing'),
-          const SizedBox(height: 8),
-          Wrap(
-            key: const ValueKey('artwork-options-scroll'),
-            spacing: 8,
-            runSpacing: 12,
-            children: [
-              for (final art in options)
-                SizedBox(
-                  width: 132,
-                  child: InkWell(
-                    onTap: busy ? null : () => run(() => choose(art)),
-                    child: Column(
-                      children: [
-                        Stack(
-                          children: [
-                            SizedBox(
-                              width: 132,
-                              height: 108,
-                              child: TableArtwork(url: art['url'] as String?),
-                            ),
-                            if (art['url'] == token.artworkUrl)
-                              const Positioned(
-                                right: 4,
-                                top: 4,
-                                child: Icon(
-                                  Icons.check_circle,
-                                  color: Colors.lightGreenAccent,
-                                ),
-                              ),
-                          ],
-                        ),
-                        Text(
-                          art['set'] as String? ?? '',
-                          textAlign: TextAlign.center,
-                        ),
-                        TabletArtworkCredit(
-                          url: art['url'] as String?,
-                          artist: art['artist'] as String?,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+        TextButton.icon(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  var count = 0;
+                  for (final art in options) {
+                    await TableArtwork.validatedBytes(art['url'] as String);
+                    count++;
+                    if (mounted) setState(() => downloaded = count);
+                  }
+                }),
+          icon: const Icon(Icons.download),
+          label: Text(
+            downloaded == 0
+                ? 'Download all artwork'
+                : 'Downloaded $downloaded / ${options.length}',
           ),
-          TextButton.icon(
-            onPressed: busy
-                ? null
-                : () => run(() async {
-                    var count = 0;
-                    for (final art in options) {
-                      await TableArtwork.validatedBytes(art['url'] as String);
-                      count++;
-                      if (mounted) setState(() => downloaded = count);
-                    }
-                  }),
-            icon: const Icon(Icons.download),
-            label: Text(
-              downloaded == 0
-                  ? 'Download all artwork'
-                  : 'Downloaded $downloaded / ${options.length}',
-            ),
+        ),
+      ],
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!phone) ...urlControls,
+        ...feedbackAndCurrent,
+        if (phone && options.isNotEmpty)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.collections_outlined),
+            title: const Text('Choose a printing'),
+            subtitle: Text('${options.length} available'),
+            children: printingChoices,
           ),
-        ],
+        ...styleControls,
+        if (phone)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Use an image URL'),
+            children: urlControls,
+          ),
+        if (!phone) ...printingChoices,
       ],
     );
   }

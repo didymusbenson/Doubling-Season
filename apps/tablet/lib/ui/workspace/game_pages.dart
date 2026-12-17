@@ -872,20 +872,41 @@ extension _GamePages on _TableWorkspaceState {
       ], centered: true);
     }
     final canUndo = c.canUndo;
-    final undoLabel = canUndo
-        ? 'Undo latest: ${c.session.history.lastWhere((entry) => !entry.undone).summary}'
-        : '';
+    final undoEntry = canUndo
+        ? c.session.history.lastWhere((entry) => !entry.undone)
+        : null;
+    final undoLabel = undoEntry == null
+        ? ''
+        : 'Undo latest: ${undoEntry.summary}';
     Widget row(BuildContext context, int index) {
       if (canUndo && index == 0) {
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),
-          child: _button(
-            undoLabel,
-            () => _run(() => c.undo()),
-            icon: Icons.undo,
-            primary: true,
-            compactLabel: 'Undo latest',
-          ),
+          child: _phonePresentation
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      undoEntry!.affectedPlayerIds.isEmpty
+                          ? 'Whole game'
+                          : 'Affects ${undoEntry.affectedPlayerIds.map(_nameForPlayer).join(', ')}',
+                    ),
+                    const SizedBox(height: 4),
+                    _button(
+                      undoLabel,
+                      () => _run(() => c.undo()),
+                      icon: Icons.undo,
+                      primary: true,
+                    ),
+                  ],
+                )
+              : _button(
+                  undoLabel,
+                  () => _run(() => c.undo()),
+                  icon: Icons.undo,
+                  primary: true,
+                  compactLabel: 'Undo latest',
+                ),
         );
       }
       final entry = entries[index - (canUndo ? 1 : 0)];
@@ -1041,7 +1062,9 @@ extension _GamePages on _TableWorkspaceState {
         LayoutBuilder(
           builder: (context, bounds) {
             const gap = 10.0;
-            final columns = bounds.maxWidth >= 280 ? 2 : 1;
+            final columns = bounds.maxWidth >= (_phonePresentation ? 232 : 280)
+                ? 2
+                : 1;
             final width = (bounds.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
               key: const ValueKey('wipe-scope-everyone'),
@@ -1282,6 +1305,13 @@ extension _GamePages on _TableWorkspaceState {
   }
 
   Widget _resetPage() => _list([
+    if (_phonePresentation)
+      const Padding(
+        padding: EdgeInsets.only(bottom: 12),
+        child: Text(
+          'Whole game · This changes the full table, not just your phone seat.',
+        ),
+      ),
     _gameGrid([
       _stackSection([
         Text('Players', style: Theme.of(context).textTheme.titleSmall),

@@ -182,6 +182,9 @@ class SeatProfile {
   SeatProfile copy() => SeatProfile.fromJson(toJson());
 }
 
+/// The stable seat profile a phone follows. This is a view preference only.
+const phoneSeatPreference = 'phoneFocusedSeatId';
+
 class GameSession {
   String id;
   int generation;
@@ -274,6 +277,10 @@ class GameSession {
           .where((source) => source.ownerPlayerId == playerId && source.active)
           .length >=
       2;
+
+  int seatNumber(PlayerState player) => players.length == 2
+      ? players.indexWhere((seat) => seat.id == player.id) + 1
+      : player.slot + 1;
 
   PlayerState player(String id) => players.firstWhere(
     (value) => value.id == id,

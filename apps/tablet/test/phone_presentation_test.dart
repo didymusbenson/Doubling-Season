@@ -112,10 +112,83 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('phone-action-more')));
       await tester.pumpAndSettle();
       expect(find.text('Game history & undo'), findsOneWidget);
-      expect(find.text('Player 1 settings'), findsOneWidget);
+      expect(find.text('Seat settings'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('My seat never changes life and focuses a stable renamed seat', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = TabletState.initial();
+    final imported = state.session.players.first;
+    final target = state.session.players[2];
+    state.profiles.first.name = 'Robin';
+    state.profiles[2].name = 'Robin';
+    imported.tokens.add(
+      sampleToken(id: 'original-stack')..name = 'Existing board',
+    );
+    target.tokens.add(
+      sampleToken(id: 'third-stack')
+        ..name = 'Third seat board'
+        ..amount = 2
+        ..tapped = 2
+        ..summoningSick = 1,
+    );
+    final f = TableFixture(state);
+    await f.initialize();
+    addTearDown(f.dispose);
+    Widget board(Key key) => MaterialApp(
+      home: TableScreen(
+        key: key,
+        controller: f.controller,
+        enablePhonePresentation: true,
+        compactPlayerOne: true,
+      ),
+    );
+    await tester.pumpWidget(board(const ValueKey(1)));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing board').hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('phone-my-seat')));
+    await tester.pumpAndSettle();
+    expect(f.controller.player(imported.id).life, 40);
+    expect(find.text('My seat'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('phone-focus-seat-${target.seatId}')));
+    await tester.pumpAndSettle();
+    expect(f.controller.state.settings[phoneSeatPreference], target.seatId);
+    expect(f.controller.session.history, isEmpty);
+    expect(find.text('Third seat board').hitTestable(), findsOneWidget);
+    expect(find.text('Existing board').hitTestable(), findsNothing);
+    expect(f.controller.player(imported.id).tokens.single.id, 'original-stack');
+    await tester.tap(
+      find.byKey(ValueKey('${target.id}-life-increase')).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(f.controller.player(target.id).life, 41);
+    expect(f.controller.player(imported.id).life, 40);
+    await tester.tap(find.byKey(const ValueKey('phone-action-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start turn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start turn?'), findsOneWidget);
+    expect(f.controller.player(target.id).tokens.single.tapped, 2);
+    await tester.tap(find.text('Start turn').hitTestable());
+    await tester.pumpAndSettle();
+    expect(f.controller.player(target.id).tokens.single.tapped, 0);
+    expect(f.controller.player(target.id).tokens.single.summoningSick, 0);
+    expect(f.controller.session.history.last.playerId, target.id);
+    await tester.pumpWidget(board(const ValueKey(2)));
+    await tester.pumpAndSettle();
+    expect(find.text('Third seat board').hitTestable(), findsOneWidget);
+    await f.controller.resetGame(keepBoard: true, playerCount: 2);
+    await tester.pumpAndSettle();
+    expect(f.controller.state.settings[phoneSeatPreference], isNull);
+    expect(find.text(' · Seat 1').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('posture change closes More and preserves session and board', (
     tester,

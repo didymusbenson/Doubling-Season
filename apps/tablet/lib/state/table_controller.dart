@@ -936,9 +936,19 @@ class TableController extends ChangeNotifier {
       players: players,
       commanders: sources,
     );
+    _validatePhoneSeatPreference(draft);
     await _publish(draft);
     _openGroupId = null;
   });
+
+  void _validatePhoneSeatPreference(TabletState draft) {
+    final focused = draft.settings[phoneSeatPreference];
+    if (focused != null &&
+        !draft.session.players.any((p) => p.seatId == focused)) {
+      // Don't jump back to an old focus when a seat returns in a later game.
+      draft.settings.remove(phoneSeatPreference);
+    }
+  }
 
   Future<bool> restoreArchive(String archiveId) => _enqueue(() async {
     final selected = _state.archives.firstWhereOrNull(
@@ -954,6 +964,7 @@ class TableController extends ChangeNotifier {
     restored.generation = math.max(session.generation, restored.generation) + 1;
     restored.profileUndoProtectedThroughRevision = restored.revision;
     draft.session = restored;
+    _validatePhoneSeatPreference(draft);
     await _publish(draft);
     _openGroupId = null;
   });

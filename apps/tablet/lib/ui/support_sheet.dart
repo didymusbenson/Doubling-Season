@@ -20,9 +20,15 @@ Future<void> showTableSupport(BuildContext context, {int quarterTurns = 0}) =>
 /// host. Product ownership, pending purchases and errors are never presentation
 /// state and continue to be controlled by that service.
 class TableSupportContent extends StatefulWidget {
-  const TableSupportContent({super.key, this.onClose, this.embedded = false});
+  const TableSupportContent({
+    super.key,
+    this.onClose,
+    this.embedded = false,
+    this.workspacePhone = false,
+  });
   final VoidCallback? onClose;
   final bool embedded;
+  final bool workspacePhone;
 
   @override
   State<TableSupportContent> createState() => _TableSupportContentState();
@@ -45,7 +51,19 @@ class _TableSupportContentState extends State<TableSupportContent> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.embedded)
+          if (widget.workspacePhone)
+            Padding(
+              // The workspace owns a Back and Close pair in its top corner.
+              // Reserve their full region instead of letting the clipper cut
+              // through this standalone heading on a compact phone.
+              padding: const EdgeInsets.only(right: 72, bottom: 12),
+              child: Text(
+                'Support Tripling Table',
+                key: const ValueKey('phone-support-heading'),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            )
+          else if (!widget.embedded)
             Row(
               children: [
                 Expanded(

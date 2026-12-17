@@ -6,6 +6,22 @@ The original feature branch is historical context; the current work keeps the
 Tripling Table identity and a separate unreleased checkpoint.
 See [product scope](README.md) and [decision/progress record](implementation_summary.md).
 
+
+## December 17: selectable phone seat
+
+The phone starts on the existing board, including migrated legacy data.
+The seat label in the life header opens the occupied-seat picker. Selection
+follows a stable seat profile across games and never moves or copies tokens;
+if the seat is removed the phone falls back to the first active seat.
+The fixed first-seat requirement below is historical.
+
+Phone-only changes keep the Create action reachable, surface search tabs
+and filters, make imported utility names searchable, and restore seat-scoped
+board shortcuts. Start Turn reviews the affected seat and remains undoable.
+The tablet drawer and whole-table history, wipes, and reset remain shared.
+This development build uses the distinct Tripling Table bundle; a production
+in-place upgrade still needs its own acceptance test.
+
 ## Explicit owner decisions (2026-10-30)
 
 - Phone view is always **Player 1 / Seat 1** of the existing N-player game.

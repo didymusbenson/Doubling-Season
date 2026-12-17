@@ -67,6 +67,93 @@ class _TableScreenState extends State<TableScreen>
   void _syncBoard() => _boardView.value = _boardSnapshot;
   bool modalOpen = false;
   bool phoneVisited = false;
+
+  PlayerState get _focusedPhonePlayer {
+    final c = widget.controller;
+    final preferred = c.state.settings[phoneSeatPreference];
+    return c.session.players.firstWhere(
+      (seat) => seat.seatId == preferred,
+      orElse: () => c.session.players.first,
+    );
+  }
+
+  Future<void> _choosePhoneSeat() async {
+    if (!widget.compactPlayerOne || modalOpen) return;
+    final c = widget.controller;
+    final session = c.session;
+    final current = _focusedPhonePlayer;
+    final players = [...session.players]
+      ..sort((a, b) => a.slot.compareTo(b.slot));
+    _cancelActivePointers();
+    setInputLock(true);
+    try {
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .8,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                Text(
+                  'My seat',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Show one seat on this phone. Tokens and settings stay with their original seats.',
+                ),
+                const SizedBox(height: 8),
+                for (final player in players)
+                  ListTile(
+                    key: ValueKey('phone-focus-seat-${player.seatId}'),
+                    leading: Icon(
+                      player.seatId == current.seatId
+                          ? Icons.check_circle
+                          : Icons.event_seat_outlined,
+                    ),
+                    title: Text(c.profile(player.seatId).name),
+                    subtitle: Text(
+                      'Seat ${session.seatNumber(player)} · ${player.life} life · ${player.tokens.length} token stacks',
+                    ),
+                    selected: player.seatId == current.seatId,
+                    onTap: () => Navigator.pop(context, player.seatId),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (selected == null ||
+          selected == current.seatId ||
+          !mounted ||
+          !widget.compactPlayerOne ||
+          c.session.id != session.id ||
+          c.session.generation != session.generation)
+        return;
+      await c.updateState(
+        'Choose phone seat',
+        (draft) {
+          if (!draft.session.players.any((p) => p.seatId == selected)) {
+            throw StateError('That seat is no longer in this game.');
+          }
+          draft.settings[phoneSeatPreference] = selected;
+        },
+        expectedSessionId: session.id,
+        expectedGeneration: session.generation,
+      );
+    } finally {
+      if (mounted) setInputLock(false);
+    }
+  }
+
   Size lastTabletSize = const Size(900, 700);
   Size lastPhoneSize = const Size(390, 844);
   final Map<String, LifeTapFeedback> _presentationLife = {};
@@ -759,6 +846,7 @@ class _TableScreenState extends State<TableScreen>
     }
     if (!widget.enablePhonePresentation) return tablet;
     if (widget.compactPlayerOne) phoneVisited = true;
+    final phonePlayer = _focusedPhonePlayer;
     final activeLifeKeys = widget.controller.session.players
         .map((p) => '${widget.controller.session.id}:${p.id}')
         .toSet();
@@ -804,12 +892,10 @@ class _TableScreenState extends State<TableScreen>
                   controller: widget.controller,
                   board: board,
                   catalog: catalog,
-                  reorderFeedback: _orderFor(
-                    widget.controller.session.players.first,
-                  ),
-                  lifeFeedback: _feedbackFor(
-                    widget.controller.session.players.first,
-                  ),
+                  playerId: phonePlayer.id,
+                  reorderFeedback: _orderFor(phonePlayer),
+                  lifeFeedback: _feedbackFor(phonePlayer),
+                  onChooseSeat: _choosePhoneSeat,
                   interactionEpoch: interactionEpoch,
                   active: widget.compactPlayerOne,
                   inputLocked: modalOpen,
@@ -817,9 +903,7 @@ class _TableScreenState extends State<TableScreen>
                   onInputLock: setInputLock,
                   onOpen: (page, [itemId]) => open(
                     page,
-                    player: isGameDrawerPage(page)
-                        ? null
-                        : widget.controller.session.players.first,
+                    player: isGameDrawerPage(page) ? null : phonePlayer,
                     itemId: itemId,
                   ),
                 ),
@@ -2473,6 +2557,7 @@ class _LifePanel extends StatelessWidget {
   final Widget Function(Widget surface) compose;
   final bool twoPlayer;
   final bool phone;
+  final Widget? phoneSeatControl;
   final bool compact;
   final double hubNotchScale;
   final double height;
@@ -2490,6 +2575,7 @@ class _LifePanel extends StatelessWidget {
     required this.compose,
     required this.twoPlayer,
     this.phone = false,
+    this.phoneSeatControl,
     this.compact = false,
     this.seamControlCenters = const [],
     this.hubNotchScale = 1,
@@ -2603,7 +2689,7 @@ class _LifePanel extends StatelessWidget {
                       top: compact
                           ? 44
                           : phone
-                          ? 24
+                          ? (phoneSeatControl == null ? 24 : 42)
                           : 46,
                       bottom: 52,
                     ),
@@ -2630,51 +2716,60 @@ class _LifePanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  top: phone ? 6 : 28,
-                  // Leave the upper-left of the total free for its crown.
-                  left: monarch ? math.max(26, constraints.maxWidth / 2) : 26,
-                  right: 26,
-                  height: compact ? 16 : 18,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              profile.name,
-                              key: ValueKey('${player.id}-player-name'),
-                              textAlign: TextAlign.center,
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color:
-                                    (artColor ??
-                                            Theme.of(
-                                              context,
-                                            ).colorScheme.onSurface)
-                                        .withValues(
-                                          alpha: artColor == null ? .68 : .85,
-                                        ),
-                                fontWeight: FontWeight.w500,
-                                fontSize: 12,
-                                height: 1.2,
+                if (phoneSeatControl != null)
+                  Positioned(
+                    top: 0,
+                    left: 42,
+                    right: 42,
+                    height: 44,
+                    child: Center(child: phoneSeatControl!),
+                  )
+                else
+                  Positioned(
+                    top: phone ? 6 : 28,
+                    // Leave the upper-left of the total free for its crown.
+                    left: monarch ? math.max(26, constraints.maxWidth / 2) : 26,
+                    right: 26,
+                    height: compact ? 16 : 18,
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                profile.name,
+                                key: ValueKey('${player.id}-player-name'),
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color:
+                                      (artColor ??
+                                              Theme.of(
+                                                context,
+                                              ).colorScheme.onSurface)
+                                          .withValues(
+                                            alpha: artColor == null ? .68 : .85,
+                                          ),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12,
+                                  height: 1.2,
+                                ),
                               ),
                             ),
-                          ),
-                          if (player.warnings.isNotEmpty)
-                            Icon(
-                              Icons.warning_amber_rounded,
-                              key: ValueKey('${player.id}-life-warning'),
-                              color: const Color(0xFFFFB485),
-                              size: 14,
-                            ),
-                        ],
+                            if (player.warnings.isNotEmpty)
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                key: ValueKey('${player.id}-life-warning'),
+                                color: const Color(0xFFFFB485),
+                                size: 14,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
                 Positioned.fromRect(
                   rect: ledgerRect,
                   child: CommanderLedger(
