@@ -10,6 +10,7 @@ import 'package:tripling_table/ui/table_presentation.dart';
 import 'package:tripling_table/ui/table_screen.dart';
 import 'package:tripling_table/ui/workspace/player_keyboard.dart';
 
+import 'support/control_finders.dart';
 import 'support/table_fixture.dart';
 
 void main() {
@@ -113,6 +114,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Game history & undo'), findsOneWidget);
       expect(find.text('Seat settings'), findsOneWidget);
+      expect(find.text('Manage utilities'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('phone-action-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('phone-action-utilities')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('utility-picker-search')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(byControlLabel('Close workspace'));
+      await tester.pumpAndSettle();
+
       expect(tester.takeException(), isNull);
     },
   );

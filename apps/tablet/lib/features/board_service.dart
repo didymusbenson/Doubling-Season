@@ -147,6 +147,7 @@ class BoardService {
     List<String>? affectedPlayerIds,
     int Function(GameSession before, GameSession after)? effectiveDelta,
     String Function(int delta)? describeDelta,
+    String? recentTokenId,
   }) async {
     final c = captured ?? scope(playerId);
     final ok = await controller.commit(
@@ -158,6 +159,7 @@ class BoardService {
       delta: delta,
       effectiveDelta: effectiveDelta,
       describeDelta: describeDelta,
+      recentTokenId: recentTokenId,
       expectedSessionId: c.sessionId,
       expectedGeneration: c.generation,
       expectedPlayerGeneration: c.playerGeneration,
@@ -472,8 +474,8 @@ class BoardService {
       expectedRevision: expectedRevision,
       groupKey: 'token-add:${def.id}',
       delta: quantity,
+      recentTokenId: def.id,
     );
-    await catalog.recordRecent(def.id);
   }
 
   Future<void> changeQuantity(

@@ -112,6 +112,7 @@ class TableController extends ChangeNotifier {
     int? delta,
     int Function(GameSession before, GameSession after)? effectiveDelta,
     String Function(int delta)? describeDelta,
+    String? recentTokenId,
     required void Function(GameSession) mutate,
   }) {
     final scopeId = expectedSessionId ?? session.id;
@@ -140,6 +141,9 @@ class TableController extends ChangeNotifier {
         commandId: id,
         delta: recordedDelta,
       );
+      // Recent is a catalog preference, not part of game history. Save it
+      // with the token instead of serializing the entire table a second time.
+      if (recentTokenId != null) _recordRecentToken(draft, recentTokenId);
       if (entryId == null) {
         // Acknowledged no-ops are also idempotent if a caller retries later.
         draft.session.completedCommandIds.add(id);
@@ -151,6 +155,18 @@ class TableController extends ChangeNotifier {
       await _publish(draft);
       _openGroupId = entryId;
     });
+  }
+
+  static void _recordRecentToken(TabletState draft, String id) {
+    final previous = draft.library['recent'];
+    final ids = <String>{id};
+    if (previous is List) {
+      for (final value in previous.take(40)) {
+        if (value is String && value.isNotEmpty) ids.add(value);
+        if (ids.length == 40) break;
+      }
+    }
+    draft.library['recent'] = ids.toList();
   }
 
   /// Non-game library/profile/settings updates share the same durable writer.

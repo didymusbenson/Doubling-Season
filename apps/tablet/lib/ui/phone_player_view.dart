@@ -287,11 +287,6 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
               if (player.tokens.isNotEmpty)
                 row(Icons.tune, 'Board actions', _boardActions),
               row(
-                Icons.widgets_outlined,
-                'Manage utilities',
-                () => widget.onOpen(WorkspacePage.utilities),
-              ),
-              row(
                 Icons.inventory_2_outlined,
                 'Saved setups',
                 () => widget.onOpen(WorkspacePage.presets),
