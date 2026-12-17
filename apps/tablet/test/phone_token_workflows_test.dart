@@ -140,7 +140,7 @@ void main() {
     await t.enterText(search, 'Clue');
     t.view.viewInsets = const FakeViewPadding(bottom: 250);
     await t.pumpAndSettle();
-    expect(find.text('Clue').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Clue').hitTestable(), findsOneWidget);
     expect(find.text('Type & color filters'), findsNothing);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox.shrink());
