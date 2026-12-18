@@ -305,11 +305,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        byControlLabel('Player 1, Saproling, Base power and toughness'),
+      final badge = byControlLabel(
+        'Player 1, Saproling, Base power and toughness',
       );
+      final restingSize = tester.getSize(badge);
+      await tester.tap(badge);
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('native-inline-editor'));
+      final paint = find.byKey(const ValueKey('focused-backplate:source:pt'));
+      final inline = find.byKey(const ValueKey('inline:source:pt'));
+      expect(tester.getSize(paint), restingSize);
+      expect(tester.getRect(inline), tester.getRect(paint));
       expect(tester.widget<TextField>(input).keyboardType, TextInputType.text);
       await tester.enterText(input, '*/1+*');
       await tester.tap(find.byKey(const ValueKey('native-keyboard-done')));
@@ -321,6 +327,68 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final (field, label) in [
+    ('name', 'Name'),
+    ('type', 'Type'),
+    ('abilities', 'Abilities'),
+  ]) {
+    testWidgets('phone $label editing fills its resting bounds', (
+      tester,
+    ) async {
+      phone(tester, size: const Size(320, 568));
+      final fixture = TableFixture(
+        stateWithTokens([
+          sampleToken(abilities: 'First line of rules.\nA second line.'),
+        ]),
+      );
+      await fixture.initialize();
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                TabletTokenCard(
+                  token: fixture.token('source'),
+                  player: fixture.player,
+                  board: fixture.board,
+                  playerName: 'Player 1',
+                  quarterTurns: 0,
+                  expanded: true,
+                  onExpand: () {},
+                  onOpenDetailed: (_) {},
+                  onInputLock: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final source = byControlLabel('Player 1, Saproling, $label');
+      final restingSize = tester.getSize(source);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      final plate = find.byKey(ValueKey('focused-backplate:source:$field'));
+      final inline = find.byKey(ValueKey('inline:source:$field'));
+      final dock = find.byKey(const ValueKey('native-inline-editor'));
+      expect(tester.getSize(plate), restingSize);
+      expect(tester.getRect(inline), tester.getRect(plate));
+      await tester.enterText(
+        dock,
+        'A longer replacement to check the card footprint',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(plate), restingSize);
+      await tester.tap(find.byKey(const ValueKey('native-keyboard-done')));
+      await tester.pumpAndSettle();
+      expect(fixture.controller.session.history.length, 1);
+      expect(plate, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
     'landscape multiline inline draft and save error fit above native IME',

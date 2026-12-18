@@ -1353,6 +1353,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     String? detail,
     String? valueLabel,
     VoidCallback? edit,
+    bool editValue = false,
     VoidCallback? holdMinus,
     VoidCallback? holdPlus,
     FutureOr<void> Function(int)? holdMinusStep,
@@ -1398,7 +1399,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
               _directFailureEpoch,
             ),
             holdRepeatInterval: null,
-            onEdit: _working ? null : edit,
+            onEdit: _working || editValue ? null : edit,
+            onEditValue: _working || !editValue ? null : edit,
             valueWidget: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

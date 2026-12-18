@@ -1423,6 +1423,7 @@ extension _TokenPages on _TableWorkspaceState {
     int minimum = 0,
     int maximum = 999999,
     int? stepMaximum,
+    bool editValue = false,
   }) => Column(
     children: [
       _stepper(
@@ -1436,6 +1437,7 @@ extension _TokenPages on _TableWorkspaceState {
           _editingNumber = id;
           _field(id, '$value').text = '$value';
         }),
+        editValue: editValue,
         holdMinusStep: (amount) => change(-amount),
         holdPlusStep: (amount) => change(amount),
       ),
@@ -1734,6 +1736,7 @@ extension _TokenPages on _TableWorkspaceState {
           id: '$key.set.${entry.key}',
           label: entry.key,
           value: entry.value,
+          editValue: _phonePresentation,
           set: (value, original) => _board.setCounter(
             player.id,
             t.id,

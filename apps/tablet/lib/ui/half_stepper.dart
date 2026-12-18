@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-/// Two complete, player-local hit regions. The display never intercepts a tap;
-/// editing, when offered, has its own target outside the stepped area.
+/// Two player-local step regions. By default the display is read-only.
+/// A caller can expose exact entry through the display or a separate button.
 class HalfStepper extends StatelessWidget {
   final String label, value;
   final VoidCallback? onDecrease, onIncrease;
-  final VoidCallback? onDecreaseHold, onIncreaseHold, onEdit;
+  final VoidCallback? onDecreaseHold, onIncreaseHold, onEdit, onEditValue;
 
   /// Numeric holds await each update before scheduling another, preventing a
   /// backlog of persisted changes after the finger lifts. Amount is unsigned.
@@ -41,6 +41,7 @@ class HalfStepper extends StatelessWidget {
     this.onDecreaseHold,
     this.onIncreaseHold,
     this.onEdit,
+    this.onEditValue,
     this.onDecreaseHoldStep,
     this.onIncreaseHoldStep,
     this.holdStep = 5,
@@ -65,7 +66,7 @@ class HalfStepper extends StatelessWidget {
     this.editKey,
     this.editLabel,
     this.editHint,
-  });
+  }) : assert(onEdit == null || onEditValue == null);
 
   @override
   Widget build(BuildContext context) {
@@ -130,31 +131,78 @@ class HalfStepper extends StatelessWidget {
                       ),
                     ],
                   ),
-                  IgnorePointer(
-                    child: ExcludeSemantics(
-                      child:
-                          displayOverlay ??
-                          Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: displayPadding,
+                  if (onEditValue == null)
+                    IgnorePointer(
+                      child: ExcludeSemantics(
+                        child:
+                            displayOverlay ??
+                            Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: displayPadding,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child:
+                                      valueWidget ??
+                                      Text(
+                                        value,
+                                        style:
+                                            valueStyle ??
+                                            Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(color: color),
+                                      ),
+                                ),
                               ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child:
-                                    valueWidget ??
-                                    Text(
-                                      value,
-                                      style:
-                                          valueStyle ??
-                                          Theme.of(context).textTheme.titleLarge
-                                              ?.copyWith(color: color),
+                            ),
+                      ),
+                    )
+                  else
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 48),
+                        child: Semantics(
+                          label: 'Set $label to an exact value',
+                          value: value,
+                          button: true,
+                          onTap: onEditValue,
+                          excludeSemantics: true,
+                          child: InkWell(
+                            onTap: onEditValue,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 44),
+                              child: SizedBox(
+                                height: height,
+                                child: Center(
+                                  widthFactor: 1,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
                                     ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child:
+                                          valueWidget ??
+                                          Text(
+                                            value,
+                                            style:
+                                                valueStyle ??
+                                                Theme.of(context)
+                                                    .textTheme
+                                                    .titleLarge
+                                                    ?.copyWith(color: color),
+                                          ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
+                        ),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -101,6 +101,40 @@ void main() {
       }
     }
   });
+  testWidgets(
+    'phone current counter number opens exact entry without a pencil',
+    (t) async {
+      final fixture = await _show(t, WorkspacePage.tokenCounters);
+      final value = byControlLabel('Set +1/+1 to an exact value');
+      final plus = byControlLabel('Increase +1/+1');
+      final minus = byControlLabel('Decrease +1/+1');
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(value.hitTestable(), findsOneWidget);
+      expect(t.getSize(value).width, greaterThanOrEqualTo(44));
+      expect(t.getSize(value).height, greaterThanOrEqualTo(44));
+      await t.tapAt(t.getRect(plus).centerRight - const Offset(12, 0));
+      await t.pumpAndSettle();
+      expect(fixture.token('source').plusOneCounters, 3);
+      await t.tapAt(t.getRect(minus).centerLeft + const Offset(12, 0));
+      await t.pumpAndSettle();
+      expect(fixture.token('source').plusOneCounters, 2);
+
+      await t.tap(value);
+      await t.pumpAndSettle();
+      final field = t.widget<PlayerField>(
+        find.byWidgetPredicate(
+          (w) => w is PlayerField && w.label == 'Set +1/+1',
+        ),
+      );
+      expect(fixture.token('source').plusOneCounters, 2);
+      field.controller.text = '0';
+      await t.tap(find.text('Set'));
+      await t.pumpAndSettle();
+      expect(fixture.token('source').plusOneCounters, 0);
+      await _close(t);
+    },
+  );
+
   testWidgets('minimum phone keeps Add tokens search and creation inline', (
     t,
   ) async {

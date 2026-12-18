@@ -74,6 +74,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
   final Map<String, FocusNode> _fieldFocus = {};
   BoardScope? _draftScope;
   String? _editing;
+  String? _editingDisplayDraft;
   String? _error;
   bool _inputOpen = false;
 
@@ -124,6 +125,10 @@ class _TabletTokenCardState extends State<TabletTokenCard>
   }
 
   String _value(String field, String saved) => _drafts[field] ?? saved;
+  String? _cardDraft(String field) =>
+      _editing == field && usesNativePlayerInput(context)
+      ? _editingDisplayDraft
+      : _drafts[field];
   String get _name => token.name.isEmpty ? 'Unnamed token' : token.name;
   String get _target => '${widget.playerName}, $_name';
 
@@ -250,6 +255,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     setState(() {
       _inputOpen = true;
       _editing = field;
+      _editingDisplayDraft = _drafts[field];
       _drafts.putIfAbsent(field, () => saved);
       // Opening a retained field is an explicit review of that draft against
       // the current board; unrelated actions cannot silently overwrite it.
@@ -301,6 +307,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
         setState(() {
           _inputOpen = false;
           _editing = null;
+          _editingDisplayDraft = null;
         });
         updateKeepAlive();
       }
@@ -342,7 +349,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
         numeric: true,
         modifiedPt: modified,
         child: _PowerToughness(
-          value: _drafts['pt'] ?? token.effectivePowerToughness(bonus),
+          value: _cardDraft('pt') ?? token.effectivePowerToughness(bonus),
           modified: modified,
           color: color,
         ),
@@ -382,6 +389,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     bool modifiedPt = false,
   }) {
     final editing = _editing == field;
+    final focusedPhone = editing && usesNativePlayerInput(context);
     Widget content = child;
     if (editing) {
       final color = token.artworkUrl == null
@@ -400,6 +408,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
         maxLines: multiline ? 3 : 1,
         minLines: 1,
         textAlign: field == 'pt' ? TextAlign.center : TextAlign.start,
+        textAlignVertical: focusedPhone ? TextAlignVertical.center : null,
         style: TextStyle(
           color: color,
           fontSize: field == 'name'
@@ -416,13 +425,50 @@ class _TabletTokenCardState extends State<TabletTokenCard>
         ),
         decoration: InputDecoration(
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 3),
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: focusedPhone && field != 'pt' ? 5 : 0,
+            vertical: 3,
+          ),
           border: InputBorder.none,
           hintText: label,
         ),
         contextMenuBuilder: (_, _) => const SizedBox.shrink(),
       );
-      if (field == 'pt') {
+      if (focusedPhone) {
+        final scheme = Theme.of(context).colorScheme;
+        // The dock edits the value. The read-only inline mirror should fill
+        // the existing field without adding another inset or changing
+        // the space given to adjacent card content.
+        content = ClipRRect(
+          key: ValueKey('focused-backplate:${token.id}:$field'),
+          borderRadius: BorderRadius.circular(4),
+          child: Stack(
+            children: [
+              Visibility(
+                visible: false,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: child,
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: token.artworkUrl == null
+                        ? scheme.surfaceContainerHighest
+                        : Colors.black.withValues(alpha: .76),
+                    border: Border(bottom: BorderSide(color: scheme.primary)),
+                  ),
+                  child: content,
+                ),
+              ),
+            ],
+          ),
+        );
+      } else if (field == 'pt') {
         content = SizedBox(width: 88, child: content);
       }
     }
@@ -443,39 +489,43 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                 multiline: multiline,
               )
             : _expand,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: editing
-                    ? Theme.of(context).colorScheme.primary
-                    : widget.expanded
-                    ? Colors.white24
-                    : Colors.transparent,
+        child: focusedPhone
+            ? content
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: editing
+                          ? Theme.of(context).colorScheme.primary
+                          : widget.expanded
+                          ? Colors.white24
+                          : Colors.transparent,
+                    ),
+                  ),
+                  color: editing ? Colors.black26 : null,
+                ),
+                child: Align(
+                  alignment: field == 'pt'
+                      ? Alignment.center
+                      : Alignment.centerLeft,
+                  widthFactor: 1,
+                  child: _readable(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: content,
+                    ),
+                    // Modified P/T fills the entire padded backplate. Its value can
+                    // pop independently without revealing a larger dark base behind it.
+                    // A transparent no-art base keeps that animation's state mounted
+                    // when the first modifier is added or the last one is removed.
+                    backgroundColor: field == 'pt' && !editing && modifiedPt
+                        ? Colors.orange.shade800
+                        : field == 'pt' && token.artworkUrl == null
+                        ? Colors.transparent
+                        : null,
+                  ),
+                ),
               ),
-            ),
-            color: editing ? Colors.black26 : null,
-          ),
-          child: Align(
-            alignment: field == 'pt' ? Alignment.center : Alignment.centerLeft,
-            widthFactor: 1,
-            child: _readable(
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: content,
-              ),
-              // Modified P/T fills the entire padded backplate. Its value can
-              // pop independently without revealing a larger dark base behind it.
-              // A transparent no-art base keeps that animation's state mounted
-              // when the first modifier is added or the last one is removed.
-              backgroundColor: field == 'pt' && !editing && modifiedPt
-                  ? Colors.orange.shade800
-                  : field == 'pt' && token.artworkUrl == null
-                  ? Colors.transparent
-                  : null,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -673,7 +723,9 @@ class _TabletTokenCardState extends State<TabletTokenCard>
     final color = token.artworkUrl == null
         ? Theme.of(context).colorScheme.onSurface
         : Colors.white;
-    final abilities = _value('abilities', token.abilities);
+    final name = _cardDraft('name') ?? token.name;
+    final type = _cardDraft('type') ?? token.type;
+    final abilities = _cardDraft('abilities') ?? token.abilities;
     final counters = <(String, int)>[
       if (token.plusOneCounters != 0) ('+1/+1', token.plusOneCounters),
       if (token.minusOneCounters != 0) ('-1/-1', token.minusOneCounters),
@@ -752,9 +804,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                             vertical: 3,
                                           ),
                                           child: Text(
-                                            _value('name', token.name).isEmpty
-                                                ? 'Name'
-                                                : _value('name', token.name),
+                                            name.isEmpty ? 'Name' : name,
                                             maxLines: widget.expanded
                                                 ? null
                                                 : 2,
@@ -837,9 +887,7 @@ class _TabletTokenCardState extends State<TabletTokenCard>
                                       vertical: 3,
                                     ),
                                     child: Text(
-                                      _value('type', token.type).isEmpty
-                                          ? 'Type'
-                                          : _value('type', token.type),
+                                      type.isEmpty ? 'Type' : type,
                                       maxLines: widget.expanded ? null : 1,
                                       overflow: widget.expanded
                                           ? null
