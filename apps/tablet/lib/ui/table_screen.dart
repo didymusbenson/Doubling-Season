@@ -137,8 +137,9 @@ class _TableScreenState extends State<TableScreen>
           !mounted ||
           !widget.compactPlayerOne ||
           c.session.id != session.id ||
-          c.session.generation != session.generation)
+          c.session.generation != session.generation) {
         return;
+      }
       await c.updateState(
         'Choose phone seat',
         (draft) {

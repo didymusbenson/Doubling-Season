@@ -81,6 +81,7 @@ class TabletArtworkSelection extends StatefulWidget {
   final PlayerState player;
   final TokenState token;
   final int quarterTurns;
+  final double? phoneControlsWidth;
   final ValueChanged<bool>? onPreviewChanged;
   final Future<void> Function(String)? validate;
   final TextEditingController? draftUrlController;
@@ -93,6 +94,7 @@ class TabletArtworkSelection extends StatefulWidget {
     required this.player,
     required this.token,
     this.quarterTurns = 0,
+    this.phoneControlsWidth,
     this.onPreviewChanged,
     this.validate,
     this.draftUrlController,
@@ -118,6 +120,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
   bool busy = false;
   String? error;
   int downloaded = 0;
+  bool _printingOpen = false;
   @override
   void dispose() {
     if (widget.draftUrlController == null) url.dispose();
@@ -280,7 +283,7 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
         ),
       ),
     ];
-    final feedbackAndCurrent = <Widget>[
+    final feedback = <Widget>[
       if (busy) const LinearProgressIndicator(),
       if (error != null)
         Padding(
@@ -290,141 +293,123 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
-      if (selected['url'] != null)
-        Padding(
-          key: _candidateKey,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            children: [
-              Text(
-                candidate == null ? 'Current artwork' : 'Preview — not saved',
-              ),
-              SizedBox(
-                height: 160,
-                child: TableArtwork(
-                  url: selected['url'] as String?,
-                  fit: BoxFit.contain,
+    ];
+    final currentTitle = Text(
+      candidate == null ? 'Current artwork' : 'Preview — not saved',
+    );
+    final currentArtwork = TableArtwork(
+      url: selected['url'] as String?,
+      fit: BoxFit.contain,
+    );
+    final selectedSet = selected['set'] as String? ?? '';
+    final credit = TabletArtworkCredit(
+      url: selected['url'] as String?,
+      artist: selected['artist'] as String?,
+    );
+    final commitControls = Wrap(
+      spacing: 8,
+      children: [
+        TextButton(
+          onPressed: busy
+              ? null
+              : () {
+                  _setCandidate(null);
+                  widget.onPreviewChanged?.call(false);
+                },
+          child: const Text('Discard preview'),
+        ),
+        FilledButton.icon(
+          onPressed: busy
+              ? null
+              : () => run(() async {
+                  final art = candidate!;
+                  await _validate(art['url'] as String);
+                  if (!mounted) return;
+                  await widget.board.setArtwork(
+                    widget.player.id,
+                    token.id,
+                    art['url'] as String,
+                    set: art['set'] as String?,
+                    artist: art['artist'] as String?,
+                    captured: scope,
+                  );
+                  if (mounted) {
+                    _setCandidate(null);
+                    widget.onPreviewChanged?.call(false);
+                  }
+                }),
+          icon: const Icon(Icons.check),
+          label: const Text('Use this artwork'),
+        ),
+      ],
+    );
+    final phone = usesNativePlayerInput(context);
+    final compact = phone && widget.phoneControlsWidth != null;
+    final displayChoices = <Widget>[
+      for (final style in {
+        'full': 'Full artwork',
+        'fadeout': 'Fadeout',
+      }.entries)
+        ChoiceChip(
+          label: Text(style.value),
+          showCheckmark: compact ? true : null,
+          labelPadding: compact
+              ? const EdgeInsets.symmetric(horizontal: 3)
+              : null,
+          selected: (token.extra['artworkDisplayStyle'] ?? 'full') == style.key,
+          onSelected: busy
+              ? null
+              : (_) => run(
+                  () => widget.board.setArtworkStyle(
+                    widget.player.id,
+                    token.id,
+                    style.key,
+                    captured: scope,
+                  ),
                 ),
-              ),
-              if ((selected['set'] as String? ?? '').isNotEmpty)
-                Text(selected['set'] as String),
-              TabletArtworkCredit(
-                url: selected['url'] as String?,
-                artist: selected['artist'] as String?,
-              ),
-              if (candidate != null)
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () {
-                              _setCandidate(null);
-                              widget.onPreviewChanged?.call(false);
-                            },
-                      child: const Text('Discard preview'),
-                    ),
-                    FilledButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => run(() async {
-                              final art = candidate!;
-                              await _validate(art['url'] as String);
-                              if (!mounted) return;
-                              await widget.board.setArtwork(
-                                widget.player.id,
-                                token.id,
-                                art['url'] as String,
-                                set: art['set'] as String?,
-                                artist: art['artist'] as String?,
-                                captured: scope,
-                              );
-                              if (mounted) {
-                                _setCandidate(null);
-                                widget.onPreviewChanged?.call(false);
-                              }
-                            }),
-                      icon: const Icon(Icons.check),
-                      label: const Text('Use this artwork'),
-                    ),
-                  ],
-                ),
-            ],
-          ),
         ),
     ];
-    final styleControls = <Widget>[
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final style in {
-            'full': 'Full artwork',
-            'fadeout': 'Fadeout',
-          }.entries)
-            ChoiceChip(
-              label: Text(style.value),
-              selected:
-                  (token.extra['artworkDisplayStyle'] ?? 'full') == style.key,
-              onSelected: busy
-                  ? null
-                  : (_) => run(
-                      () => widget.board.setArtworkStyle(
-                        widget.player.id,
-                        token.id,
-                        style.key,
-                        captured: scope,
-                      ),
-                    ),
-            ),
-          if (token.artworkUrl != null)
-            TextButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      await widget.board.setArtwork(
-                        widget.player.id,
-                        token.id,
-                        null,
-                        captured: scope,
-                      );
-                      if (mounted) {
-                        _setCandidate(null);
-                        widget.onPreviewChanged?.call(false);
-                      }
-                    }),
-              icon: const Icon(Icons.hide_image_outlined),
-              label: const Text('Remove artwork'),
-            ),
-          if (!kIsWeb)
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      final source = await pickTabletArtwork(
-                        context,
-                        quarterTurns: widget.quarterTurns,
-                      );
-                      if (source != null) {
-                        await choose({
-                          'url': source,
-                          'artist': 'user uploaded',
-                          'set': 'Custom',
-                        });
-                      }
-                    }),
-              icon: const Icon(Icons.upload),
-              label: Text(
-                token.artworkUrl?.startsWith('tablet-art:') == true
-                    ? 'Replace / recrop upload'
-                    : 'Upload and crop',
-              ),
-            ),
-        ],
+    final removeArtwork = TextButton.icon(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              await widget.board.setArtwork(
+                widget.player.id,
+                token.id,
+                null,
+                captured: scope,
+              );
+              if (mounted) {
+                _setCandidate(null);
+                widget.onPreviewChanged?.call(false);
+              }
+            }),
+      icon: const Icon(Icons.hide_image_outlined),
+      label: const Text('Remove artwork'),
+    );
+    final uploadArtwork = OutlinedButton.icon(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              final source = await pickTabletArtwork(
+                context,
+                quarterTurns: widget.quarterTurns,
+              );
+              if (source != null) {
+                await choose({
+                  'url': source,
+                  'artist': 'user uploaded',
+                  'set': 'Custom',
+                });
+              }
+            }),
+      icon: const Icon(Icons.upload),
+      label: Text(
+        token.artworkUrl?.startsWith('tablet-art:') == true
+            ? 'Replace / recrop upload'
+            : 'Upload and crop',
       ),
-    ];
-    final phone = usesNativePlayerInput(context);
+    );
     final printingChoices = <Widget>[
       if (options.isNotEmpty) ...[
         if (!phone) ...[
@@ -496,11 +481,148 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
         ),
       ],
     ];
+    if (compact) {
+      final hasArtwork = selected['url'] != null;
+      final hasPrintings = options.isNotEmpty;
+      final printingPicker = Semantics(
+        expanded: _printingOpen,
+        child: TextButton(
+          key: const ValueKey('phone-artwork-printings'),
+          onPressed: busy
+              ? null
+              : () => setState(() => _printingOpen = !_printingOpen),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text('Choose a printing', textAlign: TextAlign.start),
+              ),
+              Icon(
+                _printingOpen ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final item in feedback)
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: widget.phoneControlsWidth!,
+              ),
+              child: item,
+            ),
+          if (hasArtwork)
+            Padding(
+              key: _candidateKey,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      end: widget.phoneControlsWidth!,
+                    ),
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: currentTitle,
+                    ),
+                  ),
+                  Row(
+                    key: const ValueKey('phone-artwork-overview'),
+                    children: [
+                      SizedBox(
+                        key: const ValueKey('phone-artwork-thumbnail'),
+                        width: 160 * 5 / 7,
+                        height: 160,
+                        child: currentArtwork,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (selectedSet.isNotEmpty) Text(selectedSet),
+                            credit,
+                            if (hasPrintings) printingPicker,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (candidate != null) commitControls,
+                ],
+              ),
+            )
+          else if (hasPrintings)
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: widget.phoneControlsWidth!,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: printingPicker,
+              ),
+            ),
+          if (_printingOpen) ...printingChoices,
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              end: !hasArtwork && !hasPrintings
+                  ? widget.phoneControlsWidth!
+                  : 0,
+            ),
+            child: Row(
+              children: [
+                Flexible(flex: 3, child: displayChoices[0]),
+                const SizedBox(width: 8),
+                Flexible(flex: 2, child: displayChoices[1]),
+              ],
+            ),
+          ),
+          if (!kIsWeb)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: uploadArtwork,
+            ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Use an image URL'),
+            children: urlControls,
+          ),
+          if (token.artworkUrl != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: removeArtwork,
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!phone) ...urlControls,
-        ...feedbackAndCurrent,
+        ...feedback,
+        if (selected['url'] != null)
+          Padding(
+            key: _candidateKey,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                currentTitle,
+                SizedBox(height: 160, child: currentArtwork),
+                if (selectedSet.isNotEmpty) Text(selectedSet),
+                credit,
+                if (candidate != null) commitControls,
+              ],
+            ),
+          ),
         if (phone && options.isNotEmpty)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -509,7 +631,15 @@ class _TabletArtworkSelectionState extends State<TabletArtworkSelection> {
             subtitle: Text('${options.length} available'),
             children: printingChoices,
           ),
-        ...styleControls,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ...displayChoices,
+            if (token.artworkUrl != null) removeArtwork,
+            if (!kIsWeb) uploadArtwork,
+          ],
+        ),
         if (phone)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,

@@ -187,32 +187,51 @@ extension _TokenPages on _TableWorkspaceState {
     );
     if (_phonePresentation) {
       final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
-      return LayoutBuilder(
-        builder: (context, bounds) {
-          // A landscape phone has room for Create next to the search field
-          // without sacrificing even one result row to a second toolbar.
-          final showInlineCreate = bounds.maxWidth >= 555;
-          return _tokenSearchResults(
-            query,
-            leading: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-              child: _contentTop(
-                Row(
+      return _tokenSearchResults(
+        query,
+        leading: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+          child: _contentTop(
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
+                // At exceptional scales preserve a usable entry width and
+                // the complete accessible action name, rather than shrinking
+                // either tap target or reintroducing the spare toolbar row.
+                final labelFits = bounds.maxWidth >= 132 + 115 * textScale;
+                return Row(
                   children: [
-                    Expanded(child: search),
-                    if (showInlineCreate) ...[
-                      const SizedBox(width: 12),
-                      _customTokenAction(),
-                    ],
+                    Expanded(child: _phoneTokenSearchField(query)),
+                    const SizedBox(width: 6),
+                    if (labelFits || textScale <= 1.05)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (bounds.maxWidth - 100).clamp(48.0, 180.0),
+                        ),
+                        child: _customTokenAction(phone: true),
+                      )
+                    else
+                      IconButton.outlined(
+                        key: const ValueKey('custom-token-action'),
+                        tooltip: 'Custom token',
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                        onPressed: _working || _navigating || _closing
+                            ? null
+                            : () => _update(() => _createCustom = true),
+                        icon: const Icon(Icons.add),
+                      ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-            phone: true,
-            editing: editing,
-            inlineCreate: showInlineCreate,
-          );
-        },
+          ),
+        ),
+        phone: true,
+        editing: editing,
       );
     }
     return LayoutBuilder(
@@ -399,6 +418,7 @@ extension _TokenPages on _TableWorkspaceState {
             borderRadius: BorderRadius.circular(6),
             child: InkWell(
               key: const ValueKey('phone-create-art-thumbnail'),
+              focusNode: _phoneArtworkFocus,
               onTap: () => _showPhoneArtwork(name, artwork),
               child: SizedBox(
                 width: 58,
@@ -415,76 +435,147 @@ extension _TokenPages on _TableWorkspaceState {
         ),
       );
 
-  Future<void> _showPhoneArtwork(String name, ArtworkVariant artwork) =>
-      showDialog<void>(
-        context: context,
-        builder: (context) => Dialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 24,
-            vertical: 18,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: LayoutBuilder(
-              builder: (context, bounds) => SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+  Future<void> _showPhoneArtwork(String name, ArtworkVariant artwork) async {
+    _phoneArtworkFocus.requestFocus();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: LayoutBuilder(
+            builder: (context, bounds) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        IconButton(
-                          tooltip: 'Close artwork',
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      height: (bounds.maxHeight - 100)
-                          .clamp(48.0, 420.0)
-                          .toDouble(),
-                      child: AspectRatio(
-                        aspectRatio: 5 / 7,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: TableArtwork(
-                            key: const ValueKey('creation-token-artwork'),
-                            url: artwork.url,
-                            fit: BoxFit.contain,
-                            showLoadStatus: true,
-                            placeholder: const Icon(Icons.image_outlined),
+                      ),
+                      Tooltip(
+                        message: 'Close artwork preview',
+                        excludeFromSemantics: true,
+                        child: MergeSemantics(
+                          child: Semantics(
+                            label: 'Close artwork preview',
+                            child: IconButton(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.close),
+                            ),
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: (bounds.maxHeight - 100)
+                        .clamp(48.0, 420.0)
+                        .toDouble(),
+                    child: AspectRatio(
+                      aspectRatio: 5 / 7,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: TableArtwork(
+                          key: const ValueKey('creation-token-artwork'),
+                          url: artwork.url,
+                          fit: BoxFit.contain,
+                          showLoadStatus: true,
+                          placeholder: const Icon(Icons.image_outlined),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    TabletArtworkCredit(
-                      key: const ValueKey('creation-artwork-credit'),
-                      url: artwork.url,
-                      artist: artwork.artist,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 6),
+                  TabletArtworkCredit(
+                    key: const ValueKey('creation-artwork-credit'),
+                    url: artwork.url,
+                    artist: artwork.artist,
+                  ),
+                ],
               ),
             ),
           ),
         ),
+      ),
+    );
+    if (mounted && _phoneArtworkFocus.context != null) {
+      _phoneArtworkFocus.requestFocus();
+    }
+  }
+
+  Widget _phoneTokenSearchField(TextEditingController query) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: query,
+        builder: (context, value, _) {
+          final hasQuery = value.text.isNotEmpty;
+          return Stack(
+            alignment: AlignmentDirectional.centerEnd,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: PlayerField(
+                  key: const ValueKey('phone-token-search'),
+                  controller: query,
+                  label: 'Search tokens, abilities, type, or P/T',
+                  decoration: InputDecoration(
+                    hintText: 'Search tokens',
+                    hintMaxLines: 1,
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                      8,
+                      14,
+                      8,
+                      14,
+                    ),
+                    // The active field is usable even when narrow tools occupy
+                    // both edges. The clear action retains its own hit area.
+                    suffixIcon: hasQuery ? const SizedBox.shrink() : null,
+                    suffixIconConstraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                  ),
+                ),
+              ),
+              if (hasQuery)
+                TextFieldTapRegion(
+                  child: MergeSemantics(
+                    child: Semantics(
+                      label: 'Clear token search',
+                      child: Tooltip(
+                        message: 'Clear token search',
+                        excludeFromSemantics: true,
+                        child: IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: _working || _navigating || _closing
+                              ? null
+                              : query.clear,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       );
 
-  Widget _phoneTokenTabs() => Padding(
+  Widget _phoneTokenTabs() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
     padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Wrap(
-      spacing: 5,
+    child: Row(
       children: [
         for (final (tab, label) in const [
           ('all', 'All'),
@@ -492,18 +583,25 @@ extension _TokenPages on _TableWorkspaceState {
           ('favorites', 'Favorites'),
           ('custom', 'Custom'),
         ])
-          ChoiceChip(
-            label: Text(label),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            showCheckmark: false,
-            selected: _tokenTab == tab,
-            onSelected: (_) => _update(() => _tokenTab = tab),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              child: ChoiceChip(
+                label: Text(label),
+                padding: EdgeInsets.zero,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                showCheckmark: false,
+                selected: _tokenTab == tab,
+                onSelected: (_) => _update(() => _tokenTab = tab),
+              ),
+            ),
           ),
       ],
     ),
   );
 
-  Widget _phoneTokenFilters({required bool inlineCreate}) {
+  Widget _phoneTokenFilters() {
     final count = _tokenColors.length + (_category == null ? 0 : 1);
     final theme = Theme.of(context);
     Widget label(String text) => Semantics(
@@ -629,37 +727,68 @@ extension _TokenPages on _TableWorkspaceState {
                 ),
               ],
             ),
-          if (!inlineCreate) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: _customTokenAction(),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _customTokenAction() => OutlinedButton.icon(
-    key: const ValueKey('custom-token-action'),
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(44, 48),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    ),
-    onPressed: _working || _navigating || _closing
+  Widget _customTokenAction({bool phone = false}) {
+    const key = ValueKey('custom-token-action');
+    final onPressed = _working || _navigating || _closing
         ? null
-        : () => _update(() => _createCustom = true),
-    icon: const Icon(Icons.add, size: 18),
-    label: const Text('Custom token', textAlign: TextAlign.center),
-  );
+        : () => _update(() => _createCustom = true);
+    return phone
+        ? OutlinedButton(
+            key: key,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(44, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+            ),
+            onPressed: onPressed,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add, size: 16),
+                SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'Custom token',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : OutlinedButton.icon(
+            key: key,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(44, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
+            onPressed: onPressed,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Custom token', textAlign: TextAlign.center),
+          );
+  }
+
+  String _phoneTokenEmptyMessage(String query) {
+    if (query.trim().isNotEmpty) return 'No tokens match your search.';
+    return switch (_tokenTab) {
+      'recent' => 'No recent tokens. Tokens you create appear here.',
+      'favorites' => 'No favorites yet. Tap a star to save a token.',
+      'custom' => 'No custom tokens. Use Custom token to make one.',
+      _ when _category != null || _tokenColors.isNotEmpty =>
+        'No tokens match these filters.',
+      _ => 'No matching tokens. Try another search or create a custom token.',
+    };
+  }
 
   Widget _tokenSearchResults(
     TextEditingController query, {
     Widget? leading,
     bool phone = false,
     bool editing = false,
-    bool inlineCreate = false,
   }) => ValueListenableBuilder<TextEditingValue>(
     valueListenable: query,
     builder: (context, value, _) {
@@ -673,12 +802,9 @@ extension _TokenPages on _TableWorkspaceState {
         key: const PageStorageKey('token-search-results'),
         slivers: [
           if (leading != null) SliverToBoxAdapter(child: leading),
-          if (phone && !editing) ...[
-            SliverToBoxAdapter(child: _phoneTokenTabs()),
-            SliverToBoxAdapter(
-              child: _phoneTokenFilters(inlineCreate: inlineCreate),
-            ),
-          ],
+          if (phone) SliverToBoxAdapter(child: _phoneTokenTabs()),
+          if (phone && !editing && _tokenTab == 'all')
+            SliverToBoxAdapter(child: _phoneTokenFilters()),
           if (!phone) ...[
             SliverToBoxAdapter(
               child: SingleChildScrollView(
@@ -795,13 +921,15 @@ extension _TokenPages on _TableWorkspaceState {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (tokens.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
                 child: Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(16),
                   child: Text(
-                    'No matching tokens. Try another search or create a custom token.',
+                    phone
+                        ? _phoneTokenEmptyMessage(value.text)
+                        : 'No matching tokens. Try another search or create a custom token.',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -1251,6 +1379,7 @@ extension _TokenPages on _TableWorkspaceState {
           player: player,
           token: token,
           quarterTurns: widget.quarterTurns,
+          phoneControlsWidth: _phonePresentation ? _controlWidth : null,
           draftUrlController: _field('artwork.url'),
           initialCandidate: _field('artwork.candidate').text.isEmpty
               ? null
@@ -1260,7 +1389,7 @@ extension _TokenPages on _TableWorkspaceState {
           onCandidateChanged: (value) => _field('artwork.candidate').text =
               value == null ? '' : jsonEncode(value),
         ),
-      ]),
+      ], controls: !_phonePresentation),
       _ => _tokenDetails(token),
     };
   }
@@ -1409,6 +1538,123 @@ extension _TokenPages on _TableWorkspaceState {
     ]);
   }
 
+  Future<void> _backFromPhoneAddCounter({bool keyboardFirst = false}) async {
+    if (_working || _closing || _navigating || _selectedCounter == null) {
+      return;
+    }
+    final wasEditing = await PlayerKeyboardHost.finishActiveEntry(
+      _phoneAddCounterFormAnchor.currentContext,
+    );
+    if (!mounted || _working || _closing || _navigating) return;
+    if (keyboardFirst && wasEditing) return;
+    _update(() => _selectedCounter = null);
+  }
+
+  Widget _phoneAddCounterQuantity(String id, TextEditingController quantity) {
+    const maximum = 999999;
+    const label = 'Counter quantity (applied exactly)';
+    _numericInitials[id] = '1';
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: quantity,
+      builder: (context, value, _) {
+        final number = tryWholeNumber(value.text, min: 1, max: maximum);
+        final amount = number ?? 1;
+        final scheme = Theme.of(context).colorScheme;
+        void set(int next) => quantity.text = '${next.clamp(1, maximum)}';
+
+        Widget endpoint(bool increase) => IconButton(
+          key: ValueKey('counter-quantity-${increase ? 'plus' : 'minus'}'),
+          tooltip: increase
+              ? 'Increase counter quantity'
+              : 'Decrease counter quantity',
+          constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+          onPressed: _working || (increase ? amount == maximum : amount == 1)
+              ? null
+              : () => set(
+                  (tryWholeNumber(quantity.text, min: 1, max: maximum) ?? 1) +
+                      (increase ? 1 : -1),
+                ),
+          icon: Icon(increase ? Icons.add : Icons.remove, size: 20),
+        );
+
+        return TextFieldTapRegion(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                key: const ValueKey('counter-exact-quantity-control'),
+                decoration: BoxDecoration(
+                  border: Border.all(color: scheme.outline),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  children: [
+                    endpoint(false),
+                    Expanded(
+                      child: PlayerField(
+                        controller: quantity,
+                        label: label,
+                        numeric: true,
+                        textAlign: TextAlign.center,
+                        decoration: const InputDecoration(
+                          hintText: 'Quantity',
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    endpoint(true),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                key: const ValueKey('counter-quantity-presets'),
+                children: [
+                  for (var count = 1; count <= 5; count++) ...[
+                    if (count > 1) const SizedBox(width: 4),
+                    Expanded(
+                      child: Semantics(
+                        selected: number == count,
+                        child: OutlinedButton(
+                          key: ValueKey('counter-quantity-preset-$count'),
+                          onPressed: _working ? null : () => set(count),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(44, 44),
+                            padding: EdgeInsets.zero,
+                            backgroundColor: number == count
+                                ? scheme.secondaryContainer
+                                : null,
+                            foregroundColor: number == count
+                                ? scheme.onSecondaryContainer
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (number == count) ...[
+                                const ExcludeSemantics(
+                                  child: Icon(Icons.check, size: 14),
+                                ),
+                                const SizedBox(width: 3),
+                              ],
+                              Text('$count'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _tokenCounters(TokenState t) {
     final player = p!;
     final scope = _board.scope(player.id);
@@ -1419,17 +1665,23 @@ extension _TokenPages on _TableWorkspaceState {
       return _list([
         _button(
           'Back to counters',
-          () => _update(() => _selectedCounter = null),
+          _phonePresentation
+              ? _backFromPhoneAddCounter
+              : () => _update(() => _selectedCounter = null),
           icon: Icons.arrow_back,
         ),
         _section('Add $selected', detail: t.name),
-        _input(
-          '$key.quantity',
-          'Counter quantity (applied exactly)',
-          initial: '1',
-          numeric: true,
-        ),
-        _creationQuantityShortcuts(quantity),
+        if (_phonePresentation)
+          _phoneAddCounterQuantity('$key.quantity', quantity)
+        else ...[
+          _input(
+            '$key.quantity',
+            'Counter quantity (applied exactly)',
+            initial: '1',
+            numeric: true,
+          ),
+          _creationQuantityShortcuts(quantity),
+        ],
         _button(
           _phonePresentation ? 'Add to this stack' : 'Add to All',
           () => _run(
@@ -1748,6 +2000,7 @@ extension _TokenPages on _TableWorkspaceState {
           'Remove this stack of ${t.amount} from $_seatName’s board. Undo is available in game history.',
           () => _board.deleteToken(player.id, t.id),
           button: 'Delete stack',
+          destructive: _phonePresentation,
           closeOnSuccess: true,
         ),
         icon: Icons.delete_outline,

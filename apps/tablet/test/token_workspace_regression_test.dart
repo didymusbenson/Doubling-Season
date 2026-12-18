@@ -1,13 +1,30 @@
+import 'dart:io';
+
 import 'support/control_finders.dart';
 import 'package:doubling_season/models/token_definition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripling_table/ui/workspace/player_keyboard.dart';
 import 'package:tripling_table/ui/workspace/table_workspace.dart';
+import 'package:tripling_table/ui/table_theme.dart';
 
 import 'support/table_fixture.dart';
 
 void main() {
+  setUpAll(() async {
+    final flutter = Platform.environment['FLUTTER_ROOT'];
+    if (flutter != null) {
+      final font = File(
+        '$flutter/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+      );
+      if (await font.exists()) {
+        await (FontLoader(
+          'sans-serif',
+        )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+      }
+    }
+  });
   late TableFixture fixture;
 
   Future<void> openWorkspace(
@@ -17,11 +34,17 @@ void main() {
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
+    if (size == const Size(320, 568)) {
+      tester.view.display.size = size;
+      tester.view.display.devicePixelRatio = 1;
+      addTearDown(tester.view.display.reset);
+    }
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     fixture.catalog.loaded = true;
     await tester.pumpWidget(
       MaterialApp(
+        theme: tableTheme(Brightness.dark),
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(
@@ -74,7 +97,7 @@ void main() {
     const Size(1133, 744),
   ]) {
     testWidgets(
-      'Token search remains usable with separate compact actions at $size',
+      'Token search remains usable with inline phone actions at $size',
       (tester) async {
         await initialize();
         await openWorkspace(tester, WorkspacePage.tokens, size: size);
@@ -83,12 +106,11 @@ void main() {
         final customRect = tester.getRect(
           find.widgetWithText(OutlinedButton, 'Custom token'),
         );
-        expect(searchRect.width, greaterThanOrEqualTo(160));
-        if (size.width == 320) {
-          expect(customRect.top, greaterThanOrEqualTo(searchRect.bottom));
-        } else {
-          expect(customRect.center.dy, closeTo(searchRect.center.dy, 2));
-        }
+        expect(
+          searchRect.width,
+          greaterThanOrEqualTo(size.width == 320 ? 82 : 160),
+        );
+        expect(customRect.center.dy, closeTo(searchRect.center.dy, 2));
         expect(
           searchRect.overlaps(
             tester.getRect(byControlLabel('Close workspace')),
@@ -141,7 +163,12 @@ void main() {
       await tester.tap(find.text('q').hitTestable());
       await tester.pumpAndSettle();
       if (!short) {
-        expect(find.textContaining('No matching tokens'), findsOneWidget);
+        expect(
+          find.textContaining(
+            RegExp('No matching tokens|No tokens match your search'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(byControlLabel('Clear token search'));
         await tester.pumpAndSettle();
         expect(find.text('Done').hitTestable(), findsOneWidget);
@@ -168,7 +195,12 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(tester.widget<PlayerField>(tokenSearch).controller.text, 'q');
-      expect(find.textContaining('No matching tokens'), findsOneWidget);
+      expect(
+        find.textContaining(
+          RegExp('No matching tokens|No tokens match your search'),
+        ),
+        findsOneWidget,
+      );
       expect(fixture.player.tokens.length, 1);
       expect(tester.takeException(), isNull);
       await closeWorkspace(tester);

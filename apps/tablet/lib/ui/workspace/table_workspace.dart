@@ -270,6 +270,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
   final _navigation = <(WorkspacePage, String?, double, double)>[];
   final _playerScroll = ScrollController();
   final _utilityFormAnchor = GlobalKey();
+  final _phoneAddCounterFormAnchor = GlobalKey();
+  final _phoneArtworkFocus = FocusNode(debugLabel: 'Token artwork thumbnail');
   final _counterScroll = ScrollController();
 
   void _rememberLocation() => _navigation.add((
@@ -852,6 +854,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     String button = 'Confirm',
     String? compactButton,
     bool closeOnSuccess = false,
+    bool destructive = false,
   }) {
     if (!mounted || !_validScope || _closing || _navigating) return;
     setState(
@@ -862,6 +865,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
         button,
         closeOnSuccess,
         compactButton,
+        destructive,
       ),
     );
   }
@@ -872,15 +876,22 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
     IconData? icon,
     bool primary = false,
     String? compactLabel,
+    bool destructive = false,
   }) {
     final compact = _embedded && compactLabel != null;
     final text = Text(
       compact ? compactLabel : label,
       textAlign: _embedded ? TextAlign.center : null,
     );
+    final colors = Theme.of(context).colorScheme;
     final child = primary
         ? FilledButton.icon(
-            style: _embedded
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: colors.errorContainer,
+                    foregroundColor: colors.onErrorContainer,
+                  )
+                : _embedded
                 ? FilledButton.styleFrom(minimumSize: const Size(44, 48))
                 : null,
             onPressed: _working ? null : action,
@@ -1027,7 +1038,20 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
       _navigation.isNotEmpty &&
       _navigation.last.$1 == WorkspacePage.utilities &&
       _navigation.last.$2 == null;
-  bool get _showBackControl => _confirmation != null || _navigation.isNotEmpty;
+  bool get _phoneAddCounter =>
+      _phonePresentation &&
+      _page == WorkspacePage.tokenCounters &&
+      _selectedCounter != null &&
+      _confirmation == null;
+  bool get _phoneRulesHeading =>
+      _phonePresentation &&
+      _page == WorkspacePage.rules &&
+      _confirmation == null &&
+      _validScope &&
+      p != null &&
+      !(_customRuleAuthoringEnabled && _ruleEditorOpen);
+  bool get _showBackControl =>
+      !_phoneAddCounter && (_confirmation != null || _navigation.isNotEmpty);
 
   double get _controlWidth => _showBackControl ? 88 : 44;
 
@@ -1395,6 +1419,7 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
 
   @override
   void dispose() {
+    _phoneArtworkFocus.dispose();
     _presentationWorkspaces.remove(this);
     if (widget.drawerController?._workspace == this) {
       widget.drawerController?._workspace = null;
@@ -1467,6 +1492,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
               closeOnSuccess: confirmation.closeOnSuccess,
             ),
             primary: true,
+            icon: confirmation.destructive ? Icons.delete_outline : null,
+            destructive: confirmation.destructive,
             compactLabel: confirmation.compactButton,
           ),
         ]),
@@ -1545,7 +1572,11 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
         '$_page:$_itemId:${_selectedDefinition?.id}:$_createCustom:${_confirmation?.title}:$_closeSaveFailed',
       ),
       child: Column(
-        key: utility != null ? _utilityFormAnchor : null,
+        key: utility != null
+            ? _utilityFormAnchor
+            : _phonePresentation && _page == WorkspacePage.tokenCounters
+            ? _phoneAddCounterFormAnchor
+            : null,
         mainAxisSize: _fitWorkspaceHeight ? MainAxisSize.min : MainAxisSize.max,
         children: [
           SizedBox(
@@ -1630,10 +1661,11 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
                       Flexible(fit: FlexFit.loose, child: _content()),
                     ],
                   )
-                : focusedCommander
+                : (focusedCommander || _phoneRulesHeading)
                 ? Semantics(
                     container: true,
                     explicitChildNodes: true,
+                    namesRoute: _phoneRulesHeading,
                     label: _title,
                     child: _content(),
                   )
@@ -1719,6 +1751,8 @@ class _TableWorkspaceState extends State<_TableWorkspace> {
             return;
           }
           if (mounted) await _returnFromUtility(utility);
+        } else if (_phoneAddCounter) {
+          await _backFromPhoneAddCounter(keyboardFirst: true);
         } else if (_confirmation != null && _page == WorkspacePage.utilities) {
           _back();
         } else {
@@ -1755,6 +1789,7 @@ class _Confirmation {
     this.button,
     this.closeOnSuccess,
     this.compactButton,
+    this.destructive,
   );
   final String? compactButton;
   final String title;
@@ -1762,6 +1797,7 @@ class _Confirmation {
   final Future<dynamic> Function() action;
   final String button;
   final bool closeOnSuccess;
+  final bool destructive;
 }
 
 class _WorkspaceDraft {

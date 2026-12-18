@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:doubling_season/models/token_definition.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tripling_table/ui/workspace/table_workspace.dart';
+import 'package:tripling_table/ui/table_theme.dart';
 
 import 'support/control_finders.dart';
 import 'support/table_fixture.dart';
@@ -34,6 +38,19 @@ final _knight = TokenDefinition(
 );
 
 void main() {
+  setUpAll(() async {
+    final flutter = Platform.environment['FLUTTER_ROOT'];
+    if (flutter != null) {
+      final font = File(
+        '$flutter/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+      );
+      if (await font.exists()) {
+        await (FontLoader(
+          'sans-serif',
+        )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+      }
+    }
+  });
   Future<TableFixture> open(WidgetTester t, Size size, {int player = 0}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = size;
@@ -50,6 +67,7 @@ void main() {
     await f.catalog.favorite(_knight.id);
     await t.pumpWidget(
       MaterialApp(
+        theme: tableTheme(Brightness.dark),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -146,7 +164,7 @@ void main() {
       );
       expect(find.text('Example Artist'), findsOneWidget);
       expect(f.controller.session.players.first.tokens, isEmpty);
-      await t.tap(find.byTooltip('Close artwork'));
+      await t.tap(find.byTooltip('Close artwork preview'));
       await t.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('creation-token-artwork')),
@@ -172,35 +190,33 @@ void main() {
     },
   );
 
-  testWidgets('expanded filter groups keep a gap before Custom token', (
-    t,
-  ) async {
-    await open(t, const Size(320, 568));
-    await t.tap(find.text('Type & color filters'));
-    await t.pumpAndSettle();
-    final panel = find.byKey(const ValueKey('phone-token-filter-panel'));
-    final custom = find.byKey(const ValueKey('custom-token-action'));
-    expect(find.text('Type'), findsOneWidget);
-    expect(find.text('Color'), findsOneWidget);
-    expect(
-      t.getTopLeft(custom).dy - t.getBottomLeft(panel).dy,
-      greaterThanOrEqualTo(12),
-    );
-    final colorless = find.byKey(const ValueKey('token-color-filter-C'));
-    await showSearchItem(t, colorless);
-    await t.tap(colorless);
-    await t.pumpAndSettle();
-    final clear = find.text('Clear filters');
-    await showSearchItem(t, clear);
-    await t.tap(clear);
-    await t.pumpAndSettle();
-    expect(panel, findsOneWidget);
-    expect(clear, findsNothing);
-    expect(t.takeException(), isNull);
-    await t.tap(byControlLabel('Close workspace'));
-    await t.pumpAndSettle();
-    await t.pumpWidget(const SizedBox.shrink());
-  });
+  testWidgets(
+    'expanded filters stay grouped below the search and Custom token row',
+    (t) async {
+      await open(t, const Size(320, 568));
+      await t.tap(find.text('Type & color filters'));
+      await t.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('phone-token-filter-panel'));
+      final custom = find.byKey(const ValueKey('custom-token-action'));
+      expect(find.text('Type'), findsOneWidget);
+      expect(find.text('Color'), findsOneWidget);
+      expect(t.getBottomLeft(custom).dy, lessThan(t.getTopLeft(panel).dy));
+      final colorless = find.byKey(const ValueKey('token-color-filter-C'));
+      await showSearchItem(t, colorless);
+      await t.tap(colorless);
+      await t.pumpAndSettle();
+      final clear = find.text('Clear filters');
+      await showSearchItem(t, clear);
+      await t.tap(clear);
+      await t.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      expect(clear, findsNothing);
+      expect(t.takeException(), isNull);
+      await t.tap(byControlLabel('Close workspace'));
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'phone browsing destinations are visible and filters stay in All',

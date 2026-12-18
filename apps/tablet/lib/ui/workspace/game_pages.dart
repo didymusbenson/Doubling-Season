@@ -871,6 +871,28 @@ extension _GamePages on _TableWorkspaceState {
         ),
       ], centered: true);
     }
+    final players = c.session.players;
+    final names = {
+      for (final player in players) player.id: c.profile(player.seatId).name,
+    };
+    final nameCounts = <String, int>{};
+    for (final name in names.values) {
+      final key = name.trim().toLowerCase();
+      nameCounts.update(key, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final phoneNames = {
+      for (final player in players)
+        player.id: nameCounts[names[player.id]!.trim().toLowerCase()]! > 1
+            ? '${names[player.id]} · Seat ${c.session.seatNumber(player)}'
+            : names[player.id]!,
+    };
+    String affectedNames(HistoryEntry entry) => entry.affectedPlayerIds
+        .map(
+          (id) =>
+              (_phonePresentation ? phoneNames : names)[id] ??
+              'Previous player',
+        )
+        .join(', ');
     final canUndo = c.canUndo;
     final undoEntry = canUndo
         ? c.session.history.lastWhere((entry) => !entry.undone)
@@ -880,23 +902,30 @@ extension _GamePages on _TableWorkspaceState {
         : 'Undo latest: ${undoEntry.summary}';
     Widget row(BuildContext context, int index) {
       if (canUndo && index == 0) {
+        final target = undoEntry!.affectedPlayerIds.isEmpty
+            ? 'Whole game'
+            : 'Affects ${affectedNames(undoEntry)}';
+        void undo() => _run(() => c.undo());
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: _phonePresentation
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      undoEntry!.affectedPlayerIds.isEmpty
-                          ? 'Whole game'
-                          : 'Affects ${undoEntry.affectedPlayerIds.map(_nameForPlayer).join(', ')}',
-                    ),
+                    ExcludeSemantics(child: Text(target)),
                     const SizedBox(height: 4),
-                    _button(
-                      undoLabel,
-                      () => _run(() => c.undo()),
-                      icon: Icons.undo,
-                      primary: true,
+                    Semantics(
+                      label: '$undoLabel. $target',
+                      button: true,
+                      enabled: !_working,
+                      onTap: _working ? null : undo,
+                      excludeSemantics: true,
+                      child: _button(
+                        undoLabel,
+                        undo,
+                        icon: Icons.undo,
+                        primary: true,
+                      ),
                     ),
                   ],
                 )
@@ -937,7 +966,7 @@ extension _GamePages on _TableWorkspaceState {
                 ),
                 if (entry.affectedPlayerIds.isNotEmpty)
                   Text(
-                    'Affected: ${entry.affectedPlayerIds.map(_nameForPlayer).join(', ')}',
+                    'Affected: ${affectedNames(entry)}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 if (entry.tokenSummary.isNotEmpty &&
@@ -1088,6 +1117,12 @@ extension _GamePages on _TableWorkspaceState {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           key: const ValueKey('wipe-zero'),
+          style: _phonePresentation
+              ? OutlinedButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                )
+              : null,
           onPressed: _working || _wipeSelections.isEmpty
               ? null
               : () => _applySelectedWipe(remove: false),
@@ -1099,6 +1134,7 @@ extension _GamePages on _TableWorkspaceState {
         const SizedBox(height: 12),
         FilledButton.icon(
           key: const ValueKey('wipe-remove'),
+          style: _phonePresentation ? _phoneDeleteWipeStyle() : null,
           onPressed: _working || _wipeSelections.isEmpty
               ? null
               : () => _applySelectedWipe(remove: true),
@@ -1119,6 +1155,20 @@ extension _GamePages on _TableWorkspaceState {
       style: Theme.of(context).textTheme.bodySmall,
     ),
   ], centered: true);
+
+  ButtonStyle _phoneDeleteWipeStyle() {
+    final error = Theme.of(context).colorScheme.error;
+    return FilledButton.styleFrom(
+      backgroundColor: Colors.transparent,
+      foregroundColor: error,
+    ).copyWith(
+      side: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? null
+            : BorderSide(color: error),
+      ),
+    );
+  }
 
   Widget _wipeOptionButton(MapEntry<String, String> entry) {
     final selected = _wipeSelections.contains(entry.key);
@@ -1184,6 +1234,7 @@ extension _GamePages on _TableWorkspaceState {
       () => _board.wipeSelectedEveryone(selected, remove: remove),
       button: button,
       compactButton: button,
+      destructive: _phonePresentation && remove,
     );
   }
 
@@ -1306,11 +1357,9 @@ extension _GamePages on _TableWorkspaceState {
 
   Widget _resetPage() => _list([
     if (_phonePresentation)
-      const Padding(
-        padding: EdgeInsets.only(bottom: 12),
-        child: Text(
-          'Whole game · This changes the full table, not just your phone seat.',
-        ),
+      Padding(
+        padding: EdgeInsets.only(bottom: _largerPhoneResetText ? 8 : 12),
+        child: const Text('Affects all seats.'),
       ),
     _gameGrid([
       _stackSection([
@@ -1350,15 +1399,17 @@ extension _GamePages on _TableWorkspaceState {
       ]),
       _startingLifeChoices(),
     ]),
-    const SizedBox(height: 20),
-    const Text(
-      'The current game is archived first. Player appearances and saved setups are preserved.',
+    SizedBox(height: _largerPhoneResetText ? 8 : 20),
+    Text(
+      _phonePresentation
+          ? 'Archives first. Keeps appearances and saved setups.'
+          : 'The current game is archived first. Player appearances and saved setups are preserved.',
       textAlign: TextAlign.center,
     ),
-    const SizedBox(height: 16),
-    _balancedActions([
+    SizedBox(height: _largerPhoneResetText ? 8 : 16),
+    _resetActions([
       _button(
-        'Keep seats',
+        _phonePresentation ? _phoneKeepSetupLabel : 'Keep seats',
         () => _confirm(
           'Keep seats and start a new game?',
           'Archive the current game, then start with $_resetCount players. Keep remaining players’ token entries at zero and utility selections. Clear counters, damage and utility values; restore starting life and disable modifiers and custom rules. Removed seats lose their live boards. Appearances and saved setups remain.',
@@ -1376,7 +1427,7 @@ extension _GamePages on _TableWorkspaceState {
         compactLabel: 'Keep seats',
       ),
       _button(
-        'Reset everything',
+        _phonePresentation ? _phoneClearBoardsLabel : 'Reset everything',
         () => _confirm(
           'Reset everything and start a new game?',
           'Archive the current game, then start with $_resetCount players. Clear token lanes, damage, counters and statuses; restore starting life and default Storm and Mana utilities. Disable modifiers and custom rules. Player appearances and saved setups remain.',
@@ -1395,6 +1446,80 @@ extension _GamePages on _TableWorkspaceState {
       ),
     ]),
   ], centered: true);
+
+  String get _phoneKeepSetupLabel => 'Keep setup';
+  String get _phoneClearBoardsLabel => 'Clear boards';
+
+  bool get _largerPhoneResetText =>
+      _phonePresentation && MediaQuery.textScalerOf(context).scale(14) > 14;
+
+  Widget _resetActions(List<Widget> actions) => _largerPhoneResetText
+      ? _phoneResetActions(actions, [
+          _phoneKeepSetupLabel,
+          _phoneClearBoardsLabel,
+        ])
+      : _balancedActions(actions);
+
+  Widget _phoneResetActions(List<Widget> actions, List<String> labels) =>
+      LayoutBuilder(
+        builder: (context, bounds) {
+          const gap = 8.0;
+          // Reserve the existing icon, gap and horizontal button padding.
+          // Use the active text scaling to switch only when the labels would
+          // wrap in their inline slots. No extra row is reserved by default.
+          final theme = Theme.of(context);
+          final buttonStyle = OutlinedButtonTheme.of(context).style;
+          final style =
+              buttonStyle?.textStyle?.resolve({}) ?? theme.textTheme.labelLarge;
+          final scaler = MediaQuery.textScalerOf(context);
+          final scaleFactor = scaler.scale(style?.fontSize ?? 14) / 14;
+          final themePadding = buttonStyle?.padding?.resolve({});
+          // The default Material 3 icon button's horizontal padding and icon
+          // gap compress at larger font scales; keep the icon and tap target.
+          final padding =
+              themePadding ??
+              ButtonStyleButton.scaledPadding(
+                const EdgeInsetsDirectional.fromSTEB(16, 0, 24, 0),
+                const EdgeInsetsDirectional.fromSTEB(8, 0, 12, 0),
+                const EdgeInsetsDirectional.fromSTEB(4, 0, 6, 0),
+                scaleFactor,
+              );
+          final iconGap = 8 - 4 * (scaleFactor.clamp(1, 2) - 1);
+          final chromeWidth = padding.horizontal + 18 + iconGap;
+          double widthFor(String label) {
+            final painter = TextPainter(
+              text: TextSpan(text: label, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            final width = painter.width;
+            painter.dispose();
+            return width + chromeWidth;
+          }
+
+          if (labels.every(
+            (label) => widthFor(label) <= (bounds.maxWidth - gap) / 2,
+          )) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: actions.first),
+                const SizedBox(width: gap),
+                Expanded(child: actions.last),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              actions.first,
+              const SizedBox(height: gap),
+              actions.last,
+            ],
+          );
+        },
+      );
 
   Widget _settingsPage() => _list([
     Text('Appearance', style: Theme.of(context).textTheme.titleMedium),

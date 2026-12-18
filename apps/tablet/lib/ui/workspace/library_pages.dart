@@ -1355,12 +1355,9 @@ extension _LibraryPages on _TableWorkspaceState {
         .effectiveSources(player.id)
         .where((s) => s.ownerPlayerId != player.id && s.enabled && s.count > 0)
         .toList();
-    return _list([
-      _section(
-        'Your modifier sources',
-        detail:
-            'Each source belongs to $_seatName. Primal Vigor affects every player; other preset modifiers affect their owner.',
-      ),
+    final ownership =
+        'Each source belongs to $_seatName. Primal Vigor affects every player; other preset modifiers affect their owner.';
+    final sections = <Widget>[
       _gameGrid([
         for (final entry in BoardService.modifierDefinitions.entries)
           Builder(
@@ -1457,7 +1454,72 @@ extension _LibraryPages on _TableWorkspaceState {
             ),
           ),
         ),
-    ]);
+    ];
+    if (!_phoneRulesHeading) {
+      return _list([
+        _section('Your modifier sources', detail: ownership),
+        ...sections,
+      ]);
+    }
+    // Reuse the title's existing vertical slot. Only the ownership paragraph
+    // and the modifier controls scroll; no stepper paints under Close.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 20, right: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 18, right: 56, bottom: 4),
+                  child: Text(
+                    'Your modifier sources',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                PositionedDirectional(
+                  end: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 44,
+                      child: MergeSemantics(
+                        child: Semantics(
+                          label: 'Close Rules',
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            onPressed: _working || _navigating
+                                ? null
+                                : _requestClose,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            key: const ValueKey('phone-rules-scroll'),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 44, bottom: 8),
+                child: Text(ownership),
+              ),
+              ...sections,
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _customRuleEditor(PlayerState player) => _list([
@@ -1684,6 +1746,14 @@ extension _LibraryPages on _TableWorkspaceState {
         ),
       ]);
     }
+    void saveSetup() => _run(
+      () => _presets.save(
+        player.id,
+        _field('preset.name').text.trim(),
+        imageUrl: c.profile(player.seatId).artworkUrl,
+      ),
+    );
+
     return _list([
       _section(
         'Saved setups for $_seatName',
@@ -1692,18 +1762,23 @@ extension _LibraryPages on _TableWorkspaceState {
       ),
       _gameFieldAction(
         _input('preset.name', 'Name for the current setup'),
-        _button(
-          'Save this player’s setup',
-          () => _run(
-            () => _presets.save(
-              player.id,
-              _field('preset.name').text.trim(),
-              imageUrl: c.profile(player.seatId).artworkUrl,
-            ),
-          ),
-          icon: Icons.save_outlined,
-          primary: true,
-        ),
+        _phonePresentation
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 118),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: _working ? null : saveSetup,
+                  child: const Text('Save setup', textAlign: TextAlign.center),
+                ),
+              )
+            : _button(
+                'Save this player’s setup',
+                saveSetup,
+                icon: Icons.save_outlined,
+                primary: true,
+              ),
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
