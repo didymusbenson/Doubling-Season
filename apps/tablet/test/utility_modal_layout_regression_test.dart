@@ -687,6 +687,79 @@ void main() {
     });
   }
 
+  for (final (size, textScale) in [
+    (const Size(320, 568), 1.0),
+    (const Size(402, 874), 1.35),
+  ]) {
+    testWidgets(
+      'compact Brudiclad choices share a row at $size and $textScale',
+      (tester) async {
+        tester.view.display.size = size;
+        tester.view.display.devicePixelRatio = 1;
+        addTearDown(tester.view.display.reset);
+        final fixture = TableFixture(stateWithTokens([sampleToken()]));
+        await fixture.initialize();
+        addTearDown(fixture.dispose);
+        await fixture.board.addUtility(
+          fixture.playerId,
+          'brudiclad_telchor_engineer',
+        );
+        final utility = fixture.player.utilities.last;
+        utility.artworkUrl = null;
+        utility.configuration['artworkOptions'] = [];
+        await showUtility(tester, fixture, utility, size, textScale: textScale);
+        final title = find.byKey(const ValueKey('utility-panel-title'));
+        expect(tester.widget<Text>(title).data, 'Brudiclad');
+        expect(find.text('Choose a token to copy.'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('utility-action-preview')),
+          findsNothing,
+        );
+        final confirm = find.byKey(const ValueKey('utility-transform-confirm'));
+        final skip = find.byKey(const ValueKey('utility-transform-myr-only'));
+        await reachable(tester, skip);
+        expect(
+          find.descendant(
+            of: confirm,
+            matching: find.text('Create & transform'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: skip, matching: find.text('just the Myr')),
+          findsOneWidget,
+        );
+        final first = tester.getRect(confirm);
+        final second = tester.getRect(skip);
+        expect(first.top, second.top);
+        expect(first.right, lessThan(second.left));
+        expect(first.height, greaterThanOrEqualTo(44));
+        expect(second.height, greaterThanOrEqualTo(44));
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        await tap(tester, skip);
+        expect(
+          fixture.player.tokens.any((t) => t.name.contains('Myr')),
+          isTrue,
+        );
+        expect(fixture.player.tokens.any((t) => t.id == 'source'), isTrue);
+        await tap(
+          tester,
+          find.byKey(const ValueKey('utility-transform-existing-source')),
+        );
+        expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+        await tap(tester, confirm);
+        expect(
+          fixture.player.tokens
+              .where((t) => t.amount > 0)
+              .every((t) => t.name == 'Saproling'),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+        await closeUtility(tester);
+      },
+    );
+  }
+
   testWidgets(
     'large action previews and transformation lists scroll independently',
     (tester) async {

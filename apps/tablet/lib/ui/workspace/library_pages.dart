@@ -316,7 +316,13 @@ extension _LibraryPages on _TableWorkspaceState {
         final title = Semantics(
           header: true,
           child: Text(
-            artwork ? 'Artwork for ${utility.name}' : utility.name,
+            artwork
+                ? 'Artwork for ${utility.name}'
+                : _phonePresentation &&
+                      utility.kind == 'brudiclad_telchor_engineer' &&
+                      utility.name == 'Brudiclad, Telchor Engineer'
+                ? 'Brudiclad'
+                : utility.name,
             key: const ValueKey('utility-panel-title'),
             textAlign: TextAlign.center,
             style: Theme.of(
@@ -671,9 +677,13 @@ extension _LibraryPages on _TableWorkspaceState {
         : <TokenCreationResult>[];
     final transforming =
         standalone && hasAction && action == 'brudiclad_telchor_engineer';
+    final compactBrudiclad = _phonePresentation && transforming;
     final controls = <Widget>[
-      _utilityInfo(utility, definition),
-      if (standalone && hasAction) ...[
+      if (!compactBrudiclad) _utilityInfo(utility, definition),
+      if (compactBrudiclad) ...[
+        const Text('Choose a token to copy.'),
+        const SizedBox(height: 8),
+      ] else if (standalone && hasAction) ...[
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: preview.isNotEmpty
@@ -898,6 +908,40 @@ extension _LibraryPages on _TableWorkspaceState {
           onTap: enabled ? () => choose(result.compositeId) : null,
         ),
     ];
+    const transformLabel = 'Create & transform';
+    final skipLabel = _phonePresentation
+        ? 'just the Myr'
+        : 'Create Myr & skip transformation';
+    final transform = !enabled || selected == null
+        ? null
+        : () => _run(
+            () => _board.utilityAction(
+              player.id,
+              utility.id,
+              targetTokenId: selected,
+              expectedRevision: revision,
+              captured: scope,
+            ),
+            after: clear,
+          );
+    final skip = !enabled
+        ? null
+        : () => _run(
+            () => _board.utilityAction(
+              player.id,
+              utility.id,
+              skip: true,
+              expectedRevision: revision,
+              captured: scope,
+            ),
+            after: clear,
+          );
+    final cancel = isOwnDraft
+        ? TextButton(
+            onPressed: enabled ? () => _update(clear) : null,
+            child: const Text('Cancel selection'),
+          )
+        : null;
     return [
       if (entries.isEmpty)
         const Center(child: Text('No tokens are available to copy.'))
@@ -921,50 +965,69 @@ extension _LibraryPages on _TableWorkspaceState {
         ),
       Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            FilledButton.icon(
-              key: const ValueKey('utility-transform-confirm'),
-              onPressed: !enabled || selected == null
-                  ? null
-                  : () => _run(
-                      () => _board.utilityAction(
-                        player.id,
-                        utility.id,
-                        targetTokenId: selected,
-                        expectedRevision: revision,
-                        captured: scope,
-                      ),
-                      after: clear,
+        child: _phonePresentation
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: FilledButton(
+                            key: const ValueKey('utility-transform-confirm'),
+                            onPressed: transform,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                            ),
+                            child: const Text(
+                              transformLabel,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: OutlinedButton(
+                            key: const ValueKey('utility-transform-myr-only'),
+                            onPressed: skip,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
+                              ),
+                            ),
+                            child: Text(skipLabel, textAlign: TextAlign.center),
+                          ),
+                        ),
+                      ],
                     ),
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text('Create & transform'),
-            ),
-            OutlinedButton(
-              onPressed: !enabled
-                  ? null
-                  : () => _run(
-                      () => _board.utilityAction(
-                        player.id,
-                        utility.id,
-                        skip: true,
-                        expectedRevision: revision,
-                        captured: scope,
-                      ),
-                      after: clear,
-                    ),
-              child: const Text('Create Myr & skip transformation'),
-            ),
-            if (isOwnDraft)
-              TextButton(
-                onPressed: enabled ? () => _update(clear) : null,
-                child: const Text('Cancel selection'),
+                  ),
+                  if (cancel != null) cancel,
+                ],
+              )
+            : Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  FilledButton.icon(
+                    key: const ValueKey('utility-transform-confirm'),
+                    onPressed: transform,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text(transformLabel),
+                  ),
+                  OutlinedButton(onPressed: skip, child: Text(skipLabel)),
+                  if (cancel != null) cancel,
+                ],
               ),
-          ],
-        ),
       ),
     ];
   }

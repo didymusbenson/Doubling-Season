@@ -292,7 +292,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(ready(), isFalse);
         expect(f.player.tokens.map((t) => t.toJson()).toList(), initial);
-        final skip = find.text('Create Myr & skip transformation');
+        final skip = find.text(
+          phone ? 'just the Myr' : 'Create Myr & skip transformation',
+        );
         await tester.ensureVisible(skip);
         await tester.tap(skip);
         await tester.pumpAndSettle();
