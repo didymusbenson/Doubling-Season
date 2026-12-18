@@ -41,6 +41,8 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
   bool moreOpen = false;
   String? sessionId;
   PlayerState get player => widget.controller.player(widget.playerId);
+  bool get _hideLife =>
+      widget.controller.state.settings[phoneHideLifePreference] == true;
   String _identity(PlayerState target) {
     final name = widget.controller.profile(target.seatId).name;
     return '$name · Seat ${widget.controller.session.seatNumber(target)}';
@@ -291,6 +293,12 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
                 'Saved setups',
                 () => widget.onOpen(WorkspacePage.presets),
               ),
+              if (_hideLife)
+                row(
+                  Icons.grid_view_outlined,
+                  'Damage & counters',
+                  () => widget.onOpen(WorkspacePage.commanderDamage),
+                ),
               row(
                 Icons.rule_outlined,
                 'Rules',
@@ -332,6 +340,29 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
       p.generation,
       widget.controller.session.generation,
     );
+    final seatControl = TextButton(
+      key: const ValueKey('phone-my-seat'),
+      onPressed: widget.inputLocked ? null : widget.onChooseSeat,
+      style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              profile.name,
+              semanticsLabel: 'My seat: ${_identity(p)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          ExcludeSemantics(
+            child: Text(' · Seat ${widget.controller.session.seatNumber(p)}'),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more, size: 16),
+        ],
+      ),
+    );
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Column(
       key: const ValueKey('phone-player-one'),
@@ -342,51 +373,35 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
           onTap: moreOpen ? () => setState(() => moreOpen = false) : null,
           child: IgnorePointer(
             ignoring: moreOpen,
-            child: _LifePanel(
-              phone: true,
-              compose: (surface) => surface,
-              twoPlayer: false,
-              hubNotchScale: 0,
-              height: MediaQuery.textScalerOf(context).scale(14) > 21
-                  ? 174
-                  : 158,
-              phoneSeatControl: TextButton(
-                key: const ValueKey('phone-my-seat'),
-                onPressed: widget.inputLocked ? null : widget.onChooseSeat,
-                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        profile.name,
-                        semanticsLabel: 'My seat: ${_identity(p)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            child: _hideLife
+                ? Center(
+                    key: const ValueKey('phone-seat-only-header'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 42),
+                      child: seatControl,
                     ),
-                    ExcludeSemantics(
-                      child: Text(
-                        ' · Seat ${widget.controller.session.seatNumber(p)}',
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.expand_more, size: 16),
-                  ],
-                ),
-              ),
-              centerNotch: 0,
-              centerNotchAtStart: false,
-              player: p,
-              profile: profile,
-              controller: widget.controller,
-              epoch: epoch,
-              onOpen: widget.onOpen,
-              lifeFeedback: feedback,
-              onChange: (delta) async {
-                await feedback.adjust(delta);
-              },
-            ),
+                  )
+                : _LifePanel(
+                    phone: true,
+                    compose: (surface) => surface,
+                    twoPlayer: false,
+                    hubNotchScale: 0,
+                    height: MediaQuery.textScalerOf(context).scale(14) > 21
+                        ? 174
+                        : 158,
+                    phoneSeatControl: seatControl,
+                    centerNotch: 0,
+                    centerNotchAtStart: false,
+                    player: p,
+                    profile: profile,
+                    controller: widget.controller,
+                    epoch: epoch,
+                    onOpen: widget.onOpen,
+                    lifeFeedback: feedback,
+                    onChange: (delta) async {
+                      await feedback.adjust(delta);
+                    },
+                  ),
           ),
         ),
         if (widget.controller.recoveryMessage != null ||

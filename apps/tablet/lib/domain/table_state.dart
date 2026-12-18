@@ -185,6 +185,9 @@ class SeatProfile {
 /// The stable seat profile a phone follows. This is a view preference only.
 const phoneSeatPreference = 'phoneFocusedSeatId';
 
+/// App-local phone presentation setting, shared across the seats it can show.
+const phoneHideLifePreference = 'phoneHideLifeTracker';
+
 class GameSession {
   String id;
   int generation;

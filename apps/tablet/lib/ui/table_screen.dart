@@ -87,72 +87,131 @@ class _TableScreenState extends State<TableScreen>
       ..sort((a, b) => a.slot.compareTo(b.slot));
     _cancelActivePointers();
     setInputLock(true);
+    var openTools = false;
     try {
-      final selected = await showModalBottomSheet<String>(
+      final selected = await showModalBottomSheet<({String? seat, bool tools})>(
         context: context,
         useRootNavigator: true,
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (context) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .8,
-            ),
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                Text(
-                  'My seat',
-                  style: Theme.of(context).textTheme.headlineSmall,
+        builder: (context) => ListenableBuilder(
+          listenable: c,
+          builder: (context, _) {
+            final hideLife = c.state.settings[phoneHideLifePreference] == true;
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .8,
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Show one seat on this phone. Tokens and settings stay with their original seats.',
+                child: ListView(
+                  key: const ValueKey('phone-seat-list'),
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'My seat',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                        ),
+                        Flexible(
+                          child: TextButton.icon(
+                            key: const ValueKey('phone-seat-table-tools'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                            ),
+                            icon: const Icon(Icons.tune, size: 18),
+                            label: const Text('Table tools'),
+                            onPressed: () => Navigator.pop(context, (
+                              seat: null,
+                              tools: true,
+                            )),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'Show one seat on this phone. Tokens and seat settings stay with their original seats.',
+                    ),
+                    const SizedBox(height: 8),
+                    for (final player in players)
+                      ListTile(
+                        key: ValueKey('phone-focus-seat-${player.seatId}'),
+                        leading: Icon(
+                          player.seatId == current.seatId
+                              ? Icons.check_circle
+                              : Icons.event_seat_outlined,
+                        ),
+                        title: Text(c.profile(player.seatId).name),
+                        subtitle: Text(
+                          [
+                            'Seat ${session.seatNumber(player)}',
+                            if (!hideLife) '${player.life} life',
+                            '${player.tokens.length} token stacks',
+                          ].join(' · '),
+                        ),
+                        selected: player.seatId == current.seatId,
+                        onTap: () => Navigator.pop(context, (
+                          seat: player.seatId,
+                          tools: false,
+                        )),
+                      ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      key: const ValueKey('phone-hide-life-tracker'),
+                      title: const Text('Hide life tracker'),
+                      value: hideLife,
+                      onChanged: c.busy
+                          ? null
+                          : (value) => c.updateState(
+                              'Change phone life tracker visibility',
+                              (draft) {
+                                if (value) {
+                                  draft.settings[phoneHideLifePreference] =
+                                      true;
+                                } else {
+                                  draft.settings.remove(
+                                    phoneHideLifePreference,
+                                  );
+                                }
+                              },
+                            ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                for (final player in players)
-                  ListTile(
-                    key: ValueKey('phone-focus-seat-${player.seatId}'),
-                    leading: Icon(
-                      player.seatId == current.seatId
-                          ? Icons.check_circle
-                          : Icons.event_seat_outlined,
-                    ),
-                    title: Text(c.profile(player.seatId).name),
-                    subtitle: Text(
-                      'Seat ${session.seatNumber(player)} · ${player.life} life · ${player.tokens.length} token stacks',
-                    ),
-                    selected: player.seatId == current.seatId,
-                    onTap: () => Navigator.pop(context, player.seatId),
-                  ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       );
-      if (selected == null ||
-          selected == current.seatId ||
-          !mounted ||
-          !widget.compactPlayerOne ||
-          c.session.id != session.id ||
-          c.session.generation != session.generation) {
-        return;
+      openTools = selected?.tools ?? false;
+      final seat = selected?.seat;
+      if (seat != null &&
+          seat != current.seatId &&
+          mounted &&
+          widget.compactPlayerOne &&
+          c.session.id == session.id &&
+          c.session.generation == session.generation) {
+        await c.updateState(
+          'Choose phone seat',
+          (draft) {
+            if (!draft.session.players.any((p) => p.seatId == seat)) {
+              throw StateError('That seat is no longer in this game.');
+            }
+            draft.settings[phoneSeatPreference] = seat;
+          },
+          expectedSessionId: session.id,
+          expectedGeneration: session.generation,
+        );
       }
-      await c.updateState(
-        'Choose phone seat',
-        (draft) {
-          if (!draft.session.players.any((p) => p.seatId == selected)) {
-            throw StateError('That seat is no longer in this game.');
-          }
-          draft.settings[phoneSeatPreference] = selected;
-        },
-        expectedSessionId: session.id,
-        expectedGeneration: session.generation,
-      );
     } finally {
       if (mounted) setInputLock(false);
+    }
+    if (openTools && mounted && widget.compactPlayerOne) {
+      await open(WorkspacePage.tableHub);
     }
   }
 

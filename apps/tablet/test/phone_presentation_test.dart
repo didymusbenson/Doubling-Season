@@ -203,6 +203,170 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('hide life keeps seat switching, counters and Table tools', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final f = TableFixture();
+    await f.initialize();
+    addTearDown(f.dispose);
+    final first = f.controller.session.players.first;
+    final next = f.controller.session.players[2];
+    final history = f.controller.session.history.length;
+    final life = f.controller.session.players.map((p) => p.life).toList();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          controller: f.controller,
+          enablePhonePresentation: true,
+          compactPlayerOne: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final seat = find.byKey(const ValueKey('phone-my-seat')).hitTestable();
+    final hide = find.byKey(const ValueKey('phone-hide-life-tracker'));
+    final tools = find.byKey(const ValueKey('phone-seat-table-tools'));
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    final lifeButton = find.byKey(ValueKey('${first.id}-life-increase'));
+    final visibleBoard = find
+        .byKey(const PageStorageKey('phone-player-one-scroll'))
+        .hitTestable();
+    final fullHeight = tester.getSize(visibleBoard).height;
+    expect(lifeButton.hitTestable(), findsOneWidget);
+    await tap(seat);
+    await tap(hide);
+    expect(tester.widget<SwitchListTile>(hide).value, isTrue);
+    expect(f.controller.state.settings[phoneHideLifePreference], isTrue);
+    expect(find.textContaining('life ·'), findsNothing);
+    await tap(find.byKey(ValueKey('phone-focus-seat-${next.seatId}')));
+    expect(f.controller.state.settings[phoneSeatPreference], next.seatId);
+    expect(
+      find.byKey(const ValueKey('phone-seat-only-header')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(lifeButton.hitTestable(), findsNothing);
+    expect(
+      find.byKey(ValueKey('${next.id}-life-increase')).hitTestable(),
+      findsNothing,
+    );
+    expect(tester.getSize(visibleBoard).height, greaterThan(fullHeight + 80));
+
+    await tap(find.byKey(const ValueKey('phone-action-more')));
+    await tap(find.text('Damage & counters').hitTestable());
+    expect(find.byKey(const ValueKey('commander-workspace')), findsOneWidget);
+    await tap(byControlLabel('Close workspace'));
+
+    await tap(seat);
+    await tap(tools);
+    expect(find.text('New game').hitTestable(), findsOneWidget);
+    expect(find.text('Board wipes').hitTestable(), findsOneWidget);
+    await tap(byControlLabel('Close workspace'));
+
+    final reopened = await f.repository.open();
+    expect(reopened.state.settings[phoneHideLifePreference], isTrue);
+    expect(f.controller.session.history.length, history);
+    expect(f.controller.session.players.map((p) => p.life).toList(), life);
+    await tap(seat);
+    await tap(hide);
+    expect(tester.widget<SwitchListTile>(hide).value, isFalse);
+    await tap(find.byKey(ValueKey('phone-focus-seat-${next.seatId}')));
+    expect(
+      find.byKey(ValueKey('${next.id}-life-increase')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(f.controller.state.settings[phoneHideLifePreference], isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('six-seat small phone can reach both options at larger text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final f = TableFixture();
+    await f.initialize();
+    await f.controller.resetGame(keepBoard: false, playerCount: 6);
+    addTearDown(f.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.35)),
+          child: child!,
+        ),
+        home: TableScreen(
+          controller: f.controller,
+          enablePhonePresentation: true,
+          compactPlayerOne: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('phone-my-seat')).hitTestable());
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(
+      of: find.byKey(const ValueKey('phone-seat-list')),
+      matching: find.byType(Scrollable),
+    );
+    final tools = find.byKey(const ValueKey('phone-seat-table-tools'));
+    expect(tools.hitTestable(), findsOneWidget);
+    final hide = find.byKey(const ValueKey('phone-hide-life-tracker'));
+    await tester.scrollUntilVisible(
+      hide.hitTestable(),
+      120,
+      scrollable: scroll,
+    );
+    await tester.pumpAndSettle();
+    expect(hide.hitTestable(), findsOneWidget);
+    final sixth = f.controller.session.players.last;
+    expect(
+      find.byKey(ValueKey('phone-focus-seat-${sixth.seatId}')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hidden phone life preference does not hide tablet life panels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1133, 744);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = TabletState.initial();
+    state.settings[phoneHideLifePreference] = true;
+    final f = TableFixture(state);
+    await f.initialize();
+    addTearDown(f.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          controller: f.controller,
+          enablePhonePresentation: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final player in f.controller.session.players) {
+      expect(
+        find.byKey(ValueKey('${player.id}-life-increase')).hitTestable(),
+        findsOneWidget,
+      );
+    }
+    expect(find.byKey(const ValueKey('phone-my-seat')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('posture change closes More and preserves session and board', (
     tester,
   ) async {

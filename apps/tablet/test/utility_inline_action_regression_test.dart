@@ -253,6 +253,11 @@ void main() {
     testWidgets(
       'Brudiclad board trigger uses one oriented target modal at $size',
       (tester) async {
+        if (phone) {
+          tester.view.display.size = size;
+          tester.view.display.devicePixelRatio = 1;
+          addTearDown(tester.view.display.reset);
+        }
         final (f, id) = await showUtility(
           tester,
           'brudiclad_telchor_engineer',
