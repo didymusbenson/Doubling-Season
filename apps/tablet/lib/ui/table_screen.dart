@@ -13,6 +13,7 @@ import '../features/board_service.dart';
 import '../features/ring_service.dart';
 import 'workspace/table_workspace.dart';
 import 'table_artwork.dart';
+import 'table_recovery_details.dart';
 import 'seat_layout_policy.dart';
 import 'tablet_token_card.dart';
 import 'token_modifier_button.dart';

@@ -10,7 +10,37 @@ import 'storage_namespace.dart';
 class TableLoadResult {
   final TabletState state;
   final String? recoveryMessage;
-  const TableLoadResult(this.state, {this.recoveryMessage});
+  final TableRecoveryStatus? recoveryStatus;
+  const TableLoadResult(
+    this.state, {
+    this.recoveryMessage,
+    this.recoveryStatus,
+  });
+}
+
+/// What was established during a successful open. Never carries save contents.
+class TableRecoveryStatus {
+  const TableRecoveryStatus({
+    required this.openedEarlier,
+    required this.originalKept,
+  });
+
+  final bool openedEarlier;
+  final bool originalKept;
+
+  String get phoneMessage =>
+      '${openedEarlier ? 'Opened an earlier save.' : 'Opened a usable save.'}'
+      '${originalKept ? ' Original kept.' : ''}';
+}
+
+/// Startup failed after checking the available generations. A preservation
+/// claim is allowed only when the original bytes were verified in quarantine.
+class UnreadableTableSave extends StateError {
+  UnreadableTableSave({required this.originalKept, required this.storageIssue})
+    : super('No complete saved generation could be opened.');
+
+  final bool originalKept;
+  final bool storageIssue;
 }
 
 class UnsupportedTableFormat implements Exception {
@@ -126,7 +156,7 @@ class TableRepository {
       await save(state);
       return TableLoadResult(state);
     }
-    final failures = <String>[];
+    var retainedInvalid = false;
     var recovered = openErrors.isNotEmpty;
     for (final candidate in [...current, ...previous]) {
       final _DecodedTable decoded;
@@ -134,11 +164,11 @@ class TableRepository {
         decoded = _decode(candidate.encoded);
       } on UnsupportedTableFormat {
         rethrow;
-      } catch (error) {
-        failures.add(error.toString());
+      } catch (_) {
         recovered = true;
         // Do not overwrite a damaged generation if its preservation fails.
         await _retain(candidate.box, candidate.encoded, 'quarantine');
+        retainedInvalid = true;
         continue;
       }
       final isPrevious = previous.contains(candidate);
@@ -164,11 +194,17 @@ class TableRepository {
             ? 'The latest save could not be read. A complete saved generation '
                   'was recovered; the original data has been preserved.'
             : null,
+        recoveryStatus: recovered || isPrevious
+            ? TableRecoveryStatus(
+                openedEarlier: isPrevious || retainedInvalid,
+                originalKept: retainedInvalid && openErrors.isEmpty,
+              )
+            : null,
       );
     }
-    throw StateError(
-      'No complete saved generation could be opened. All original '
-      'data has been preserved. ${[...openErrors.values, ...failures].join('; ')}',
+    throw UnreadableTableSave(
+      originalKept: retainedInvalid && openErrors.isEmpty,
+      storageIssue: openErrors.isNotEmpty,
     );
   }
 

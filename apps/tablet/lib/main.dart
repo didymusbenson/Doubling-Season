@@ -6,6 +6,7 @@ import 'services/table_support_service.dart';
 import 'ui/table_presentation.dart';
 import 'ui/game_system_ui.dart';
 import 'ui/table_theme.dart';
+import 'ui/table_recovery_details.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,14 +14,16 @@ void main() {
 }
 
 class TriplingTableApp extends StatefulWidget {
-  const TriplingTableApp({super.key});
+  const TriplingTableApp({super.key, this.controller});
+
+  final TableController? controller;
   @override
   State<TriplingTableApp> createState() => _TriplingTableAppState();
 }
 
 class _TriplingTableAppState extends State<TriplingTableApp>
     with WidgetsBindingObserver {
-  final controller = TableController();
+  late final controller = widget.controller ?? TableController();
   bool ready = false;
   String? _lastTheme;
   void _themeChanged() {
@@ -30,7 +33,8 @@ class _TriplingTableAppState extends State<TriplingTableApp>
     if (mounted) setState(() {});
   }
 
-  String? startupError;
+  TableStartupIssue? startupIssue;
+  DateTime? startupObservedAt;
 
   @override
   void initState() {
@@ -42,12 +46,17 @@ class _TriplingTableAppState extends State<TriplingTableApp>
 
   Future<void> _load() async {
     setState(() {
-      startupError = null;
+      startupIssue = null;
+      startupObservedAt = null;
     });
     try {
       await controller.initialize();
       if (!controller.ready) {
-        throw StateError(controller.error ?? 'Could not open the saved game.');
+        _showStartupIssue(
+          controller.startupIssue ??
+              const TableStartupIssue('Unable to read table storage'),
+        );
+        return;
       }
       if (!mounted) return;
       setState(() {
@@ -56,12 +65,16 @@ class _TriplingTableAppState extends State<TriplingTableApp>
       unawaited(WakelockPlus.enable().catchError((Object _) {}));
       unawaited(TableSupportService.instance.initialize());
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          startupError = e.toString();
-        });
-      }
+      _showStartupIssue(TableStartupIssue.fromFailure(e));
     }
+  }
+
+  void _showStartupIssue(TableStartupIssue issue) {
+    if (!mounted) return;
+    setState(() {
+      startupIssue = issue;
+      startupObservedAt = DateTime.now();
+    });
   }
 
   @override
@@ -79,7 +92,7 @@ class _TriplingTableAppState extends State<TriplingTableApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_themeChanged);
-    controller.dispose();
+    if (widget.controller == null) controller.dispose();
     super.dispose();
   }
 
@@ -105,39 +118,58 @@ class _TriplingTableAppState extends State<TriplingTableApp>
     home: ready
         ? GameSystemUi(child: TablePresentation(controller: controller))
         : Scaffold(
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.spa_outlined, size: 56),
-                      const SizedBox(height: 20),
-                      const Text(
-                        'Tripling Table',
-                        style: TextStyle(fontSize: 32),
+            body: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, viewport) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: viewport.maxHeight),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.spa_outlined, size: 56),
+                              const SizedBox(height: 20),
+                              const Text(
+                                'Tripling Table',
+                                style: TextStyle(fontSize: 32),
+                              ),
+                              const SizedBox(height: 12),
+                              if (startupIssue case final issue?) ...[
+                                Text(
+                                  'Couldn’t open this table',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                if (issue.originalKept)
+                                  const Text('Your original save was kept.'),
+                                const SizedBox(height: 12),
+                                FilledButton.icon(
+                                  onPressed: _load,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Try again'),
+                                ),
+                                TextButton(
+                                  onPressed: () => showTableRecoveryDetails(
+                                    context,
+                                    category: issue.category,
+                                    observedAt: startupObservedAt!,
+                                  ),
+                                  child: const Text('Technical details'),
+                                ),
+                              ] else ...[
+                                const Text('Opening your table…'),
+                                const SizedBox(height: 24),
+                                const CircularProgressIndicator(),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      if (startupError == null) ...[
-                        const Text('Opening your table…'),
-                        const SizedBox(height: 24),
-                        const CircularProgressIndicator(),
-                      ] else ...[
-                        const Text(
-                          'Your saved table could not be opened. Your data has been preserved.',
-                        ),
-                        const SizedBox(height: 12),
-                        SelectableText(startupError!),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Try again'),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),

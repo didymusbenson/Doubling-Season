@@ -403,12 +403,32 @@ class _PhonePlayerViewState extends State<_PhonePlayerView> {
                 Expanded(
                   child: Text(
                     widget.controller.error ??
+                        widget.controller.recoveryStatus?.phoneMessage ??
                         widget.controller.recoveryMessage!,
                     maxLines: 3,
                   ),
                 ),
                 TextButton(
-                  onPressed: () => widget.onOpen(WorkspacePage.settings),
+                  onPressed: () {
+                    final controller = widget.controller;
+                    final status = controller.recoveryStatus;
+                    final observedAt = controller.recoveryObservedAt;
+                    if (controller.error != null ||
+                        status == null ||
+                        observedAt == null) {
+                      widget.onOpen(WorkspacePage.settings);
+                      return;
+                    }
+                    unawaited(
+                      showTableRecoveryDetails(
+                        context,
+                        category: status.openedEarlier
+                            ? 'Recovered earlier table save'
+                            : 'Recovered usable table save',
+                        observedAt: observedAt,
+                      ),
+                    );
+                  },
                   child: const Text('Details'),
                 ),
               ],

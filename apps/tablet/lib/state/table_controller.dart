@@ -8,6 +8,28 @@ import '../domain/table_state.dart';
 import '../domain/input_validation.dart';
 import '../storage/table_repository.dart';
 
+/// User-facing startup classification without paths, exception text or payloads.
+class TableStartupIssue {
+  const TableStartupIssue(this.category, {this.originalKept = false});
+
+  final String category;
+  final bool originalKept;
+
+  factory TableStartupIssue.fromFailure(Object failure) => switch (failure) {
+    UnreadableTableSave(:final originalKept, :final storageIssue) =>
+      TableStartupIssue(
+        storageIssue ? 'Storage could not be opened' : 'Unreadable table save',
+        originalKept: originalKept,
+      ),
+    // The format check fails before any recovery writes.
+    UnsupportedTableFormat() => const TableStartupIssue(
+      'Unsupported save format',
+      originalKept: true,
+    ),
+    _ => const TableStartupIssue('Unable to read table storage'),
+  };
+}
+
 /// The only writer for the tablet aggregate. Commands mutate detached drafts;
 /// observers see a new state only after its complete save is acknowledged.
 class TableController extends ChangeNotifier {
@@ -21,6 +43,9 @@ class TableController extends ChangeNotifier {
   String? _openGroupId;
   String? error;
   String? recoveryMessage;
+  TableRecoveryStatus? recoveryStatus;
+  DateTime? recoveryObservedAt;
+  TableStartupIssue? startupIssue;
   static const groupingWindow = Duration(milliseconds: 1500);
 
   TableController({TableRepository? repository})
@@ -50,12 +75,14 @@ class TableController extends ChangeNotifier {
       final loaded = await _repository.open();
       _state = loaded.state;
       recoveryMessage = loaded.recoveryMessage;
+      recoveryStatus = loaded.recoveryStatus;
+      recoveryObservedAt = recoveryStatus == null ? null : DateTime.now();
+      startupIssue = null;
       error = null;
       _ready = true;
     } catch (failure) {
-      error =
-          'The table could not be opened. Your stored data is preserved. '
-          '${_message(failure)}';
+      startupIssue = TableStartupIssue.fromFailure(failure);
+      error = 'The table could not be opened.';
     } finally {
       _pending--;
       _notify();
